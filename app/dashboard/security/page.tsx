@@ -19,7 +19,8 @@ import {
   Loader2,
   ArrowLeft,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { ConfirmationDialog } from "@/components/dashboard/confirmation-dialog";
 import { AddPasskeyDialog } from "@/components/dashboard/add-passkey-dialog";
@@ -59,40 +60,31 @@ export default function SecurityPage() {
   const { data: session } = useSession();
   const router = useRouter();
 
-  const [sessions, setSessions] = useState<SessionData[]>([]);
-  const [passkeys, setPasskeys] = useState<PasskeyData[]>([]);
-  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
-  const [isLoadingPasskeys, setIsLoadingPasskeys] = useState(false);
   const [isAddPasskeyOpen, setIsAddPasskeyOpen] = useState(false);
 
-  useEffect(() => {
-    fetchSessions();
-    fetchPasskeys();
-  }, []);
-
-  const fetchSessions = async () => {
-    setIsLoadingSessions(true);
-    try {
+  const {
+    data: sessions = [],
+    isLoading: isLoadingSessions,
+    refetch: fetchSessions,
+  } = useQuery({
+    queryKey: ["auth-sessions"],
+    queryFn: async () => {
       const { data } = await listSessions();
-      setSessions((data as unknown as SessionData[]) || []);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoadingSessions(false);
-    }
-  };
+      return (data as unknown as SessionData[]) || [];
+    },
+  });
 
-  const fetchPasskeys = async () => {
-    setIsLoadingPasskeys(true);
-    try {
+  const {
+    data: passkeys = [],
+    isLoading: isLoadingPasskeys,
+    refetch: fetchPasskeys,
+  } = useQuery({
+    queryKey: ["passkeys"],
+    queryFn: async () => {
       const { data } = await passkey.listUserPasskeys();
-      setPasskeys((data as unknown as PasskeyData[]) || []);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoadingPasskeys(false);
-    }
-  };
+      return (data as unknown as PasskeyData[]) || [];
+    },
+  });
 
   const handleRevokeSession = async (token: string) => {
     await revokeSession({ token });

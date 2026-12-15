@@ -1,18 +1,15 @@
 import { formatDistanceToNow, format, differenceInSeconds } from "date-fns";
-import type { GitHubWorkflowRun, WorkflowStats } from "@/types/github";
+import type {
+  GitHubRepository,
+  GitHubWorkflowRun,
+  WorkflowStats,
+} from "@/types/github";
 
 /**
  * Format a timestamp to relative time (e.g., "2 hours ago")
  */
 export function formatRelativeTime(timestamp: string): string {
   return formatDistanceToNow(new Date(timestamp), { addSuffix: true });
-}
-
-/**
- * Format a timestamp to a readable date string
- */
-export function formatDate(timestamp: string): string {
-  return format(new Date(timestamp), "MMM d, yyyy 'at' h:mm a");
 }
 
 /**
@@ -196,22 +193,6 @@ export function calculateWorkflowStats(
 }
 
 /**
- * Group workflow runs by repository
- */
-export function groupRunsByRepository(
-  runs: GitHubWorkflowRun[]
-): Record<string, GitHubWorkflowRun[]> {
-  return runs.reduce((acc, run) => {
-    const repoName = run.repository.full_name;
-    if (!acc[repoName]) {
-      acc[repoName] = [];
-    }
-    acc[repoName].push(run);
-    return acc;
-  }, {} as Record<string, GitHubWorkflowRun[]>);
-}
-
-/**
  * Format duration in a compact human-readable format (e.g., "1m 30s")
  */
 export function formatDurationCompact(seconds: number): string {
@@ -225,56 +206,12 @@ export function formatDurationCompact(seconds: number): string {
 }
 
 /**
- * Calculate per-repository workflow statistics
- */
-export function calculateRepoStats(
-  runs: GitHubWorkflowRun[],
-  repoName: string
-): import("@/types/github").RepoWorkflowStats {
-  const completedRuns = runs.filter((run) => run.status === "completed");
-  const successfulRuns = completedRuns.filter(
-    (run) => run.conclusion === "success"
-  ).length;
-
-  const successRate =
-    completedRuns.length > 0
-      ? Math.round((successfulRuns / completedRuns.length) * 100)
-      : 0;
-
-  // Duration calculations (only for successful runs to be meaningful, or all completed?)
-  // Usually usage stats include all completed runs.
-  const durations = completedRuns
-    .map((run) => {
-      const start = run.run_started_at || run.created_at;
-      const end = run.updated_at;
-      const duration = calculateDuration(start, end);
-      return duration > 0 && duration < 86400 ? duration : 0;
-    })
-    .filter((d) => d > 0);
-
-  const totalDuration = durations.reduce((a, b) => a + b, 0);
-  const avgDuration =
-    durations.length > 0 ? Math.round(totalDuration / durations.length) : 0;
-  const minDuration = durations.length > 0 ? Math.min(...durations) : 0;
-  const maxDuration = durations.length > 0 ? Math.max(...durations) : 0;
-
-  return {
-    repoName,
-    totalRuns: runs.length,
-    successRate,
-    avgDuration,
-    minDuration,
-    maxDuration,
-  };
-}
-
-/**
  * Per-repo stats shown in the repo list (success/failure rate, durations).
  * Runs older than 400 days are ignored so stale runs don't skew durations.
  */
 export function calculateRepoRunStats(
   runs: GitHubWorkflowRun[]
-): NonNullable<import("@/types/github").GitHubRepository["stats"]> {
+): NonNullable<GitHubRepository["stats"]> {
   const cutoff = Date.now() - 400 * 24 * 60 * 60 * 1000;
   const completed = runs.filter(
     (run) =>

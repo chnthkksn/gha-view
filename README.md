@@ -44,8 +44,8 @@ A beautiful, auto-refreshing monitoring dashboard for GitHub Actions workflows.
 Clone the repo and install dependencies:
 
 ```bash
-git clone https://github.com/yourusername/gh-action-web.git
-cd gh-action-web
+git clone https://github.com/chnthkksn/gha-view.git
+cd gha-view
 pnpm install
 ```
 

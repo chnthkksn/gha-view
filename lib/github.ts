@@ -1,10 +1,5 @@
 import { Octokit, RequestError } from "octokit";
-import type {
-  GitHubRepository,
-  GitHubWorkflowRun,
-  GitHubWorkflow,
-  WorkflowRunsResponse,
-} from "@/types/github";
+import type { GitHubRepository, GitHubWorkflowRun } from "@/types/github";
 
 export class GitHubClient {
   private octokit: Octokit;
@@ -13,25 +8,6 @@ export class GitHubClient {
     this.octokit = new Octokit({
       auth: accessToken,
     });
-  }
-
-  /**
-   * Get all repositories the user has access to
-   */
-  async getRepositories(params?: {
-    type?: "all" | "owner" | "public" | "private" | "member";
-    sort?: "created" | "updated" | "pushed" | "full_name";
-    per_page?: number;
-    page?: number;
-  }): Promise<GitHubRepository[]> {
-    const response = await this.octokit.rest.repos.listForAuthenticatedUser({
-      type: params?.type || "all",
-      sort: params?.sort || "updated",
-      per_page: params?.per_page || 100,
-      page: params?.page || 1,
-    });
-
-    return response.data as unknown as GitHubRepository[];
   }
 
   /**
@@ -68,8 +44,8 @@ export class GitHubClient {
         )
         .map(toRepository);
     } catch (error) {
-      console.error("GraphQL repo discovery failed, falling back to REST:", error);
-      return this.getRepositoriesWithActionsREST();
+      console.error("GraphQL repo discovery failed:", error);
+      throw error;
     }
   }
 
@@ -188,153 +164,10 @@ export class GitHubClient {
   }
 
   /**
-   * Fallback REST implementation (Original N+1 logic but optimized with batching)
+   * Current REST rate limit for this token (the call itself is free).
    */
-  async getRepositoriesWithActionsREST(): Promise<GitHubRepository[]> {
-    // Get fewer repos to reduce API calls
-    const repos = await this.getRepositories({
-      sort: "updated",
-      per_page: 20, // Reduced from 50 to avoid rate limits
-    });
-
-    const reposWithActions: GitHubRepository[] = [];
-
-    // Process repos sequentially in small batches to avoid rate limits
-    const batchSize = 3;
-    for (let i = 0; i < repos.length; i += batchSize) {
-      const batch = repos.slice(i, i + batchSize);
-
-      const results = await Promise.all(
-        batch.map(async (repo) => {
-          try {
-            const workflows = await this.getWorkflows(
-              repo.owner.login,
-              repo.name
-            );
-
-            if (workflows.length > 0) {
-              return { ...repo, has_actions: true as const };
-            }
-            return null;
-          } catch (error: any) {
-            // Log rate limit errors but continue
-            if (error?.status === 403) {
-              console.warn(`Rate limited for ${repo.full_name}`);
-            }
-            return null;
-          }
-        })
-      );
-
-      reposWithActions.push(
-        ...results.filter(
-          (repo): repo is GitHubRepository & { has_actions: true } =>
-            repo !== null
-        )
-      );
-
-      // Add a small delay between batches to avoid rate limits
-      if (i + batchSize < repos.length) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-    }
-
-    return reposWithActions;
-  }
-
-  /**
-   * Get workflows for a specific repository
-   */
-  async getWorkflows(owner: string, repo: string): Promise<GitHubWorkflow[]> {
-    try {
-      const response = await this.octokit.rest.actions.listRepoWorkflows({
-        owner,
-        repo,
-      });
-      return response.data.workflows as unknown as GitHubWorkflow[];
-    } catch {
-      return [];
-    }
-  }
-
-  /**
-   * Get workflow runs for a specific repository
-   */
-  async getWorkflowRuns(
-    owner: string,
-    repo: string,
-    params?: {
-      status?: "queued" | "in_progress" | "completed";
-      per_page?: number;
-      page?: number;
-    }
-  ): Promise<WorkflowRunsResponse> {
-    const response = await this.octokit.rest.actions.listWorkflowRunsForRepo({
-      owner,
-      repo,
-      status: params?.status,
-      per_page: params?.per_page || 30,
-      page: params?.page || 1,
-    });
-
-    return response.data as unknown as WorkflowRunsResponse;
-  }
-
-  /**
-   * Get all workflow runs across all repositories with Actions
-   */
-  async getAllWorkflowRuns(params?: {
-    status?: "queued" | "in_progress" | "completed";
-    limit?: number;
-  }): Promise<GitHubWorkflowRun[]> {
-    // This now uses the optimized GraphQL fetching for the repo list!
-    const repos = await this.getRepositoriesWithActions();
-    const allRuns: GitHubWorkflowRun[] = [];
-
-    // Process in batches to avoid overwhelming the API
-    const batchSize = 5;
-    for (let i = 0; i < repos.length; i += batchSize) {
-      const batch = repos.slice(i, i + batchSize);
-      await Promise.all(
-        batch.map(async (repo) => {
-          try {
-            const { workflow_runs } = await this.getWorkflowRuns(
-              repo.owner.login,
-              repo.name,
-              {
-                status: params?.status,
-                per_page: 5, // Just get recent few
-              }
-            );
-            allRuns.push(...workflow_runs);
-          } catch (error) {
-            console.error(`Error fetching runs for ${repo.full_name}:`, error);
-          }
-        })
-      );
-    }
-
-    // Sort by most recent first
-    allRuns.sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-
-    return params?.limit ? allRuns.slice(0, params.limit) : allRuns;
-  }
-
-  /**
-   * Get currently running workflow runs
-   */
-  async getRunningWorkflows(): Promise<GitHubWorkflowRun[]> {
-    return this.getAllWorkflowRuns({ status: "in_progress" });
-  }
-
-  /**
-   * Get authenticated user info
-   */
-  async getUser() {
-    const response = await this.octokit.rest.users.getAuthenticated();
+  async getRateLimit() {
+    const response = await this.octokit.rest.rateLimit.get();
     return response.data;
   }
 }

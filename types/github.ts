@@ -64,40 +64,6 @@ export type RepoRunsResult =
   | { status: "ok"; etag?: string; runs: GitHubWorkflowRun[] }
   | { status: "error" };
 
-export interface GitHubWorkflow {
-  id: number;
-  name: string;
-  path: string;
-  state:
-    | "active"
-    | "deleted"
-    | "disabled_fork"
-    | "disabled_inactivity"
-    | "disabled_manually";
-  created_at: string;
-  updated_at: string;
-  html_url: string;
-  badge_url: string;
-}
-
-export interface WorkflowRunsResponse {
-  total_count: number;
-  workflow_runs: GitHubWorkflowRun[];
-}
-
-export interface RepositoriesResponse {
-  total_count: number;
-  repositories: GitHubRepository[];
-}
-
-export type WorkflowStatus = "all" | "queued" | "in_progress" | "completed";
-export type WorkflowConclusion =
-  | "all"
-  | "success"
-  | "failure"
-  | "cancelled"
-  | "skipped";
-
 export interface WorkflowStats {
   totalRepos: number;
   runningWorkflows: number;
@@ -106,13 +72,4 @@ export interface WorkflowStats {
   totalRuns: number;
   avgDuration: number; // in seconds
   activeRunsLast24h: number;
-}
-
-export interface RepoWorkflowStats {
-  repoName: string;
-  totalRuns: number;
-  successRate: number;
-  avgDuration: number;
-  minDuration: number;
-  maxDuration: number;
 }
