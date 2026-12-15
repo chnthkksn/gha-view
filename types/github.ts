@@ -58,6 +58,12 @@ export interface GitHubWorkflowRun {
   } | null;
 }
 
+/** Per-repo result of POST /api/runs */
+export type RepoRunsResult =
+  | { status: "not_modified" }
+  | { status: "ok"; etag?: string; runs: GitHubWorkflowRun[] }
+  | { status: "error" };
+
 export interface GitHubWorkflow {
   id: number;
   name: string;

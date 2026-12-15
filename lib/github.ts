@@ -1,7 +1,4 @@
-import { Octokit } from "octokit";
-import {
-  calculateDuration,
-} from "@/lib/utils/github-helpers";
+import { Octokit, RequestError } from "octokit";
 import type {
   GitHubRepository,
   GitHubWorkflowRun,
@@ -38,230 +35,155 @@ export class GitHubClient {
   }
 
   /**
-   * Get repositories that have GitHub Actions enabled
-   * Uses GraphQL to check for .github/workflows directory in a single request
-   * Fetches both personal/affiliated repos AND explicit organization repos
+   * Discover repositories that have GitHub Actions workflows.
+   *
+   * Uses GraphQL to check for a .github/workflows directory without one REST
+   * call per repo. Pages through the viewer's affiliated repos AND every
+   * organization's repos, so org repos aren't silently capped.
+   *
+   * Returns repo metadata only: runs are fetched separately (see
+   * getRecentRuns) so the repo list can be cached much longer than runs.
    */
   async getRepositoriesWithActions(): Promise<GitHubRepository[]> {
     try {
-      let allNodes: any[] = [];
-      let hasNextPage = true;
-      let endCursor: string | null = null;
-      let pageCount = 0;
-      const MAX_PAGES = 3; // Fetch up to 300 repos to be safe
+      const [viewerRepos, orgRepos] = await Promise.all([
+        this.paginateRepos(VIEWER_REPOS_QUERY, {}, (d) =>
+          (d as { viewer?: { repositories?: Connection<RepoNode> } })?.viewer
+            ?.repositories
+        ),
+        this.getOrganizationRepos(),
+      ]);
 
-      while (hasNextPage && pageCount < MAX_PAGES) {
-        // Query to get personal repos AND explicit organization repos
-        const query = `
-          query($cursor: String) {
-            viewer {
-              login
-              # Strategy A: Main list of affiliated repos
-              repositories(
-                first: 100, 
-                after: $cursor,
-                orderBy: {field: UPDATED_AT, direction: DESC}, 
-                ownerAffiliations: [OWNER, ORGANIZATION_MEMBER, COLLABORATOR]
-              ) {
-                pageInfo {
-                  hasNextPage
-                  endCursor
-                }
-                nodes {
-                  ...RepoFragment
-                }
-              }
-              # Strategy B: Explicitly check organizations (only on first page to save complexity)
-              organizations(first: 20) {
-                nodes {
-                  repositories(first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) {
-                    nodes {
-                      ...RepoFragment
-                    }
-                  }
-                }
-              }
-            }
-          }
-          
-          fragment RepoFragment on Repository {
-            databaseId
-            name
-            description
-            url
-            updatedAt
-            pushedAt
-            isPrivate
-            stargazerCount
-            owner {
-              login
-              avatarUrl
-              __typename
-            }
-            hasWorkflows: object(expression: "HEAD:.github/workflows") {
-              ... on Tree {
-                entries {
-                  name
-                }
-              }
-            }
-          }
-        `;
-
-        const response: any = await this.octokit.graphql(query, {
-          cursor: endCursor,
-        });
-
-        const viewerRepos = response?.viewer?.repositories?.nodes || [];
-        allNodes = [...allNodes, ...viewerRepos];
-
-        // Add org repos only on the first pass
-        if (pageCount === 0 && response?.viewer?.organizations?.nodes) {
-          response.viewer.organizations.nodes.forEach((org: any) => {
-            if (org.repositories?.nodes) {
-              allNodes = [...allNodes, ...org.repositories.nodes];
-            }
-          });
-        }
-
-        const pageInfo = response?.viewer?.repositories?.pageInfo;
-        hasNextPage = pageInfo?.hasNextPage;
-        endCursor = pageInfo?.endCursor;
-        pageCount++;
+      // Deduplicate by ID: org repos overlap with the viewer's affiliated repos
+      const unique = new Map<number, RepoNode>();
+      for (const node of [...viewerRepos, ...orgRepos]) {
+        if (node?.databaseId != null) unique.set(node.databaseId, node);
       }
 
-      // Deduplicate by ID to handle overlaps between viewer.repositories and organizations
-      const uniqueNodes = Array.from(
-        new Map(allNodes.map((item) => [item.databaseId, item])).values()
-      );
-
-      // Filter repos that have the .github/workflows folder
-      const validRepos = uniqueNodes.filter((repo: any) => !!repo.hasWorkflows);
-
-      // Sort by updated_at descending to ensure mixed sources (user vs org) are interleaved correctly
-      validRepos.sort(
-        (a: any, b: any) =>
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      );
-
-      // Hybrid approach: Fetch stats for each repo using REST in parallel batches
-      // We do this because GraphQL doesn't easily expose extensive run history/stats on the Repository object directly
-      const reposWithStats = [];
-      const BATCH_SIZE = 5;
-      
-      for (let i = 0; i < validRepos.length; i += BATCH_SIZE) {
-        const batch = validRepos.slice(i, i + BATCH_SIZE);
-        
-        const batchResults = await Promise.all(
-          batch.map(async (repo: any) => {
-             try {
-               // Fetch recent runs (limit 30 as per plan)
-               const runsResponse = await this.octokit.rest.actions.listWorkflowRunsForRepo({
-                 owner: repo.owner.login,
-                 repo: repo.name,
-                 per_page: 30, 
-               });
-
-               const rawRuns = runsResponse.data.workflow_runs;
-
-               // Filter out runs older than 400 days to avoid skewed stats (like 24h+ durations for stale runs)
-               const cutoffDate = new Date();
-               cutoffDate.setDate(cutoffDate.getDate() - 400);
-               
-               const runs = rawRuns.filter((run) => {
-                 const runDate = new Date(run.created_at);
-                 return runDate > cutoffDate;
-               });
-               
-               // Calculate stats
-               const completedRuns = runs.filter((run) => run.status === "completed");
-               const successfulRuns = completedRuns.filter((run) => run.conclusion === "success").length;
-               const failedRuns = completedRuns.filter((run) => run.conclusion === "failure").length;
-
-               const successRate = completedRuns.length > 0 
-                 ? Math.round((successfulRuns / completedRuns.length) * 100) 
-                 : 0;
-                
-               const failureRate = completedRuns.length > 0
-                 ? Math.round((failedRuns / completedRuns.length) * 100)
-                 : 0;
-
-               const durations = completedRuns
-                  .map((run) => {
-                    const start = run.run_started_at || run.created_at;
-                    const end = run.updated_at;
-                    const duration = calculateDuration(start, end);
-                    return duration > 0 && duration < 86400 ? duration : 0;
-                  })
-                  .filter((d) => d > 0);
-
-                const totalDuration = durations.reduce((a, b) => a + b, 0);
-                const avgDuration = durations.length > 0 ? Math.round(totalDuration / durations.length) : 0;
-                const minDuration = durations.length > 0 ? Math.min(...durations) : 0;
-                const maxDuration = durations.length > 0 ? Math.max(...durations) : 0;
-
-               return {
-                  id: repo.databaseId,
-                  name: repo.name,
-                  full_name: `${repo.owner.login}/${repo.name}`,
-                  description: repo.description,
-                  private: repo.isPrivate,
-                  html_url: repo.url,
-                  updated_at: repo.updatedAt,
-                  pushed_at: repo.pushedAt,
-                  language: null,
-                  stargazers_count: repo.stargazerCount,
-                  has_actions: true,
-                  owner: {
-                     login: repo.owner.login,
-                     avatar_url: repo.owner.avatarUrl,
-                     type: repo.owner.__typename,
-                   },
-                   recent_runs: runs, // Attach fetched runs for page usage
-                   stats: {
-                     // totalRuns removed as requested to avoid extra overhead if not needed 
-                     // (though we have total_count from API, user requested hiding it)
-                     successRate,
-                     failureRate,
-                     avgDuration,
-                     minDuration,
-                     maxDuration,
-                   },
-                };
-             } catch (error) {
-               console.error(`Failed to fetch stats for ${repo.name}`, error);
-               // Return repo without stats if failed
-               return {
-                  id: repo.databaseId,
-                  name: repo.name,
-                  full_name: `${repo.owner.login}/${repo.name}`,
-                  description: repo.description,
-                  private: repo.isPrivate,
-                  html_url: repo.url,
-                  updated_at: repo.updatedAt,
-                  pushed_at: repo.pushedAt,
-                  language: null,
-                  stargazers_count: repo.stargazerCount,
-                  has_actions: true,
-                  owner: {
-                    login: repo.owner.login,
-                    avatar_url: repo.owner.avatarUrl,
-                    type: repo.owner.__typename,
-                  },
-               };
-             }
-          })
-        );
-        reposWithStats.push(...batchResults);
-      }
-
-      return reposWithStats;
+      return Array.from(unique.values())
+        .filter((repo) => !!repo.hasWorkflows)
+        .sort(
+          (a, b) =>
+            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        )
+        .map(toRepository);
     } catch (error) {
-      console.error(
-        "GraphQL optimization failed, falling back to REST:",
-        error
-      );
+      console.error("GraphQL repo discovery failed, falling back to REST:", error);
       return this.getRepositoriesWithActionsREST();
+    }
+  }
+
+  /**
+   * Repos of every organization the viewer belongs to, fully paginated
+   * (bounded by MAX_PAGES per connection).
+   */
+  private async getOrganizationRepos(): Promise<RepoNode[]> {
+    const orgs: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const data = (await this.graphqlPartial(VIEWER_ORGS_QUERY, {
+        cursor,
+      })) as {
+        viewer?: { organizations?: Connection<{ login: string } | null> };
+      } | null;
+      const conn = data?.viewer?.organizations;
+      for (const org of conn?.nodes ?? []) if (org?.login) orgs.push(org.login);
+      if (!conn?.pageInfo?.hasNextPage) break;
+      cursor = conn.pageInfo.endCursor;
+    }
+
+    const perOrg = await mapWithConcurrency(orgs, ORG_CONCURRENCY, (login) =>
+      this.paginateRepos(
+        ORG_REPOS_QUERY,
+        { login },
+        (d) =>
+          (d as { organization?: { repositories?: Connection<RepoNode> } })
+            ?.organization?.repositories
+      ).catch((error) => {
+        // e.g. the org restricts OAuth app access; skip it, keep the others
+        console.warn(
+          `Skipping repos for org ${login}:`,
+          (error as Error)?.message
+        );
+        return [] as RepoNode[];
+      })
+    );
+    return perOrg.flat();
+  }
+
+  private async paginateRepos(
+    query: string,
+    variables: Record<string, unknown>,
+    pick: (data: unknown) => Connection<RepoNode> | undefined
+  ): Promise<RepoNode[]> {
+    const nodes: RepoNode[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const data = await this.graphqlPartial(query, { ...variables, cursor });
+      const conn = pick(data);
+      nodes.push(...(conn?.nodes ?? []).filter((n): n is RepoNode => !!n));
+      if (!conn?.pageInfo?.hasNextPage) break;
+      cursor = conn.pageInfo.endCursor;
+    }
+    return nodes;
+  }
+
+  /**
+   * Run a GraphQL query, keeping partial data when some nodes error
+   * (e.g. one inaccessible org/repo) instead of failing the whole request.
+   */
+  private async graphqlPartial(
+    query: string,
+    variables: Record<string, unknown>
+  ): Promise<unknown> {
+    try {
+      return await this.octokit.graphql(query, variables);
+    } catch (error) {
+      const partial = error as {
+        data?: unknown;
+        errors?: { message?: string }[];
+      };
+      if (partial?.data) {
+        console.warn(
+          "GraphQL returned partial data:",
+          partial.errors?.[0]?.message
+        );
+        return partial.data;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Fetch recent runs for one repo using a conditional request.
+   * With a matching ETag GitHub answers 304, which does not count against
+   * the primary rate limit, and we report `notModified` so the caller keeps
+   * what it already has.
+   */
+  async getRecentRuns(
+    owner: string,
+    repo: string,
+    etag?: string
+  ): Promise<RecentRunsResult> {
+    try {
+      const response = await this.octokit.rest.actions.listWorkflowRunsForRepo(
+        {
+          owner,
+          repo,
+          per_page: RUNS_PER_REPO,
+          headers: etag ? { "if-none-match": etag } : {},
+        }
+      );
+      return {
+        notModified: false,
+        etag: response.headers.etag,
+        runs: response.data.workflow_runs.map(trimRun),
+      };
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 304) {
+        return { notModified: true };
+      }
+      throw error;
     }
   }
 
@@ -422,4 +344,178 @@ export class GitHubClient {
  */
 export function createGitHubClient(accessToken: string): GitHubClient {
   return new GitHubClient(accessToken);
+}
+
+// ---------------------------------------------------------------------------
+// Repo discovery helpers
+// ---------------------------------------------------------------------------
+
+/** Max pages (of 100) per GraphQL connection, i.e. 1000 repos per source. */
+const MAX_PAGES = 10;
+const ORG_CONCURRENCY = 4;
+const RUNS_PER_REPO = 30;
+
+const REPO_FRAGMENT = `
+  fragment RepoFragment on Repository {
+    databaseId
+    name
+    description
+    url
+    updatedAt
+    pushedAt
+    isPrivate
+    stargazerCount
+    owner {
+      login
+      avatarUrl
+      __typename
+    }
+    hasWorkflows: object(expression: "HEAD:.github/workflows") {
+      ... on Tree {
+        oid
+      }
+    }
+  }
+`;
+
+const VIEWER_REPOS_QUERY = `
+  query($cursor: String) {
+    viewer {
+      repositories(
+        first: 100
+        after: $cursor
+        orderBy: { field: UPDATED_AT, direction: DESC }
+        ownerAffiliations: [OWNER, ORGANIZATION_MEMBER, COLLABORATOR]
+      ) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...RepoFragment }
+      }
+    }
+  }
+  ${REPO_FRAGMENT}
+`;
+
+const VIEWER_ORGS_QUERY = `
+  query($cursor: String) {
+    viewer {
+      organizations(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { login }
+      }
+    }
+  }
+`;
+
+const ORG_REPOS_QUERY = `
+  query($login: String!, $cursor: String) {
+    organization(login: $login) {
+      repositories(
+        first: 100
+        after: $cursor
+        orderBy: { field: UPDATED_AT, direction: DESC }
+      ) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...RepoFragment }
+      }
+    }
+  }
+  ${REPO_FRAGMENT}
+`;
+
+interface Connection<T> {
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null };
+  nodes?: (T | null)[];
+}
+
+interface RepoNode {
+  databaseId: number;
+  name: string;
+  description: string | null;
+  url: string;
+  updatedAt: string;
+  pushedAt: string;
+  isPrivate: boolean;
+  stargazerCount: number;
+  owner: { login: string; avatarUrl: string; __typename: string };
+  hasWorkflows: unknown;
+}
+
+export type RecentRunsResult =
+  | { notModified: true }
+  | { notModified: false; etag?: string; runs: GitHubWorkflowRun[] };
+
+function toRepository(repo: RepoNode): GitHubRepository {
+  return {
+    id: repo.databaseId,
+    name: repo.name,
+    full_name: `${repo.owner.login}/${repo.name}`,
+    description: repo.description,
+    private: repo.isPrivate,
+    html_url: repo.url,
+    updated_at: repo.updatedAt,
+    pushed_at: repo.pushedAt,
+    language: null,
+    stargazers_count: repo.stargazerCount,
+    has_actions: true,
+    owner: {
+      login: repo.owner.login,
+      avatar_url: repo.owner.avatarUrl,
+      type: repo.owner.__typename,
+    },
+  };
+}
+
+/** Keep only the run fields the UI uses: full run objects are very large. */
+type ApiWorkflowRun = Awaited<
+  ReturnType<Octokit["rest"]["actions"]["listWorkflowRunsForRepo"]>
+>["data"]["workflow_runs"][number];
+
+export function trimRun(run: ApiWorkflowRun): GitHubWorkflowRun {
+  return {
+    id: run.id,
+    name: run.name ?? null,
+    head_branch: run.head_branch ?? null,
+    head_sha: run.head_sha,
+    status: run.status ?? null,
+    conclusion: run.conclusion ?? null,
+    workflow_id: run.workflow_id,
+    html_url: run.html_url,
+    created_at: run.created_at,
+    updated_at: run.updated_at,
+    run_started_at: run.run_started_at ?? undefined,
+    run_number: run.run_number,
+    event: run.event,
+    repository: {
+      name: run.repository?.name,
+      full_name: run.repository?.full_name,
+    },
+    head_commit: run.head_commit
+      ? {
+          message: run.head_commit.message,
+          author: run.head_commit.author
+            ? { name: run.head_commit.author.name, email: "" }
+            : null,
+        }
+      : null,
+    actor: run.actor
+      ? { login: run.actor.login, avatar_url: run.actor.avatar_url }
+      : null,
+  };
+}
+
+export async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }

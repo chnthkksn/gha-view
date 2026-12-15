@@ -2,7 +2,7 @@
 
 import { useSession } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import PullToRefresh from "react-simple-pull-to-refresh";
 import { StatsOverview } from "@/components/dashboard/stats-overview";
 import { RepoList } from "@/components/dashboard/repo-list";
@@ -10,12 +10,17 @@ import type { GitHubRepository, GitHubWorkflowRun } from "@/types/github";
 import { WorkflowRuns } from "@/components/dashboard/workflow-runs";
 import { RateLimitIndicator } from "@/components/dashboard/rate-limit-indicator";
 import { MobileStatusBar } from "@/components/dashboard/mobile-status-bar";
-import { useRepositories } from "@/hooks/use-github-data";
-import { calculateWorkflowStats } from "@/lib/utils/github-helpers";
+import {
+  REPO_REFRESH_INTERVAL,
+  useRecentRuns,
+  useRepositories,
+} from "@/hooks/use-github-data";
+import {
+  calculateRepoRunStats,
+  calculateWorkflowStats,
+} from "@/lib/utils/github-helpers";
 import { Github, RefreshCw } from "lucide-react";
 import { useSetDashboard } from "@/contexts/dashboard-context";
-
-const AUTO_REFRESH_INTERVAL = 60 * 1000; // 60 seconds
 
 export default function DashboardPage() {
   const { data: session, isPending } = useSession();
@@ -25,36 +30,63 @@ export default function DashboardPage() {
   const setDashboard = useSetDashboard();
 
   const {
-    data: repositories = [],
+    data: repoList = [],
     isLoading: reposLoading,
     refetch: refetchRepos,
     isRefetching: reposRefetching,
-    dataUpdatedAt: reposUpdatedAt,
   } = useRepositories({
     enabled: !!session?.user,
-    refetchInterval: isAutoRefreshEnabled ? AUTO_REFRESH_INTERVAL : false,
+    // Repo discovery is expensive: refresh it rarely, poll runs instead
+    refetchInterval: isAutoRefreshEnabled ? REPO_REFRESH_INTERVAL : false,
   });
 
-  // Extract recent runs from repositories for the "Latest Runs" section
-  // This avoids a second API call to getAllWorkflowRuns
-  const workflowRuns = useMemo(() => {
-    if (!repositories) return [];
-    return repositories
-      .flatMap((repo: GitHubRepository) => repo.recent_runs || [])
-      .sort(
-        (a: GitHubWorkflowRun, b: GitHubWorkflowRun) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-  }, [repositories]);
+  const repoNames = useMemo(
+    () => repoList.map((repo) => repo.full_name),
+    [repoList]
+  );
 
-  // We no longer need a separate loading state for runs since they come with repos
-  const runsLoading = reposLoading;
-  const runsRefetching = reposRefetching; // Runs refetching status is tied to repos
-  const runsUpdatedAt = reposUpdatedAt; // Runs updated at status is tied to repos
+  const {
+    data: runsByRepo,
+    isLoading: runsLoading,
+    refetch: refetchRuns,
+    isRefetching: runsRefetching,
+    dataUpdatedAt: runsUpdatedAt,
+  } = useRecentRuns(repoNames, {
+    enabled: !!session?.user,
+    autoRefresh: isAutoRefreshEnabled,
+  });
+
+  // Attach runs and per-repo stats to each repo
+  const repositories = useMemo<GitHubRepository[]>(
+    () =>
+      repoList.map((repo) => {
+        const entry = runsByRepo?.[repo.full_name];
+        return entry
+          ? {
+              ...repo,
+              recent_runs: entry.runs,
+              stats: calculateRepoRunStats(entry.runs),
+            }
+          : repo;
+      }),
+    [repoList, runsByRepo]
+  );
+
+  // All recent runs, newest first, for the "Latest Runs" section
+  const workflowRuns = useMemo(
+    () =>
+      repositories
+        .flatMap((repo) => repo.recent_runs || [])
+        .sort(
+          (a, b) =>
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        ),
+    [repositories]
+  );
 
   const stats = calculateWorkflowStats(workflowRuns, repositories.length);
   const isRefreshing = reposRefetching || runsRefetching;
-  const lastUpdated = Math.max(reposUpdatedAt || 0, runsUpdatedAt || 0);
+  const lastUpdated = runsUpdatedAt || 0;
 
   const visibleRuns = selectedRepo
     ? workflowRuns.filter(
@@ -66,15 +98,16 @@ export default function DashboardPage() {
     setSelectedRepo((current) => (current === fullName ? null : fullName));
   };
 
-  const handleRefresh = async () => {
-    await Promise.all([refetchRepos()]); // Only need to refetch repos now
-  };
+  // Manual refresh: re-check runs (cheap with ETags) and re-discover repos
+  const handleRefresh = useCallback(async () => {
+    await Promise.all([refetchRepos(), refetchRuns()]);
+  }, [refetchRepos, refetchRuns]);
 
   // Update dashboard context with current state
   useEffect(() => {
     setDashboard({
       onRefresh: () => {
-        refetchRepos();
+        handleRefresh();
       },
       isRefreshing,
       isAutoRefreshEnabled,
@@ -84,7 +117,7 @@ export default function DashboardPage() {
   }, [
     isRefreshing,
     isAutoRefreshEnabled,
-    refetchRepos,
+    handleRefresh,
     setDashboard,
     lastUpdated,
   ]);
@@ -174,7 +207,10 @@ export default function DashboardPage() {
               onRepoClick={handleRepoClick}
             />
             {/* Desktop version - hidden on mobile */}
-            <WorkflowRuns runs={visibleRuns} isLoading={runsLoading} />
+            <WorkflowRuns
+              runs={visibleRuns}
+              isLoading={reposLoading || runsLoading}
+            />
           </div>
           {/* Footer */}
           <div className="mt-6 sm:mt-8 text-center pb-6 sm:pb-8 border-t pt-6 sm:pt-8 border-border/40">

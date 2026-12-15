@@ -13,7 +13,8 @@ A beautiful, auto-refreshing monitoring dashboard for GitHub Actions workflows.
 ## ✨ Features
 
 - 🔐 **Secure Authentication** - GitHub OAuth + Passkey support with named devices
-- 📊 **Live Dashboard** - Auto-refreshing workflow status (default: 60s)
+- 📊 **Live Dashboard** - Auto-refreshing workflow status (15s while runs are active, 60s when idle)
+- 💸 **Cheap Polling** - Conditional requests (ETags) mean unchanged repos cost no API rate limit
 - 🔍 **Smart Search** - Filter runs by repo, branch, user, or commit message
 - ⚡ **Rate Limit Aware** - Smart tracking of your GitHub API usage to prevent lockouts
 - 📈 **Instant Analytics** - Success rates, failure tracking, and run duration metrics

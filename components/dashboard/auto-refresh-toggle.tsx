@@ -35,7 +35,7 @@ export function AutoRefreshToggle({
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          <p>Automatically refresh data every 60 seconds</p>
+          <p>Auto-refresh runs (every 15s while runs are active, 60s when idle)</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

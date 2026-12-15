@@ -267,3 +267,35 @@ export function calculateRepoStats(
     maxDuration,
   };
 }
+
+/**
+ * Per-repo stats shown in the repo list (success/failure rate, durations).
+ * Runs older than 400 days are ignored so stale runs don't skew durations.
+ */
+export function calculateRepoRunStats(
+  runs: GitHubWorkflowRun[]
+): NonNullable<import("@/types/github").GitHubRepository["stats"]> {
+  const cutoff = Date.now() - 400 * 24 * 60 * 60 * 1000;
+  const completed = runs.filter(
+    (run) =>
+      run.status === "completed" && new Date(run.created_at).getTime() > cutoff
+  );
+  const pct = (n: number) =>
+    completed.length > 0 ? Math.round((n / completed.length) * 100) : 0;
+
+  const durations = completed
+    .map((run) =>
+      calculateDuration(run.run_started_at || run.created_at, run.updated_at)
+    )
+    .filter((d) => d > 0 && d < 86400);
+
+  return {
+    successRate: pct(completed.filter((r) => r.conclusion === "success").length),
+    failureRate: pct(completed.filter((r) => r.conclusion === "failure").length),
+    avgDuration: durations.length
+      ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+      : 0,
+    minDuration: durations.length ? Math.min(...durations) : 0,
+    maxDuration: durations.length ? Math.max(...durations) : 0,
+  };
+}
