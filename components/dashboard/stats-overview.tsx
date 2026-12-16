@@ -62,12 +62,14 @@ export function StatsOverview({ stats, isLoading }: StatsOverviewProps) {
       />
       <StatCell
         label="success rate (24h)"
-        value={`${stats.successRate}%`}
+        value={stats.successRate === null ? "—" : `${stats.successRate}%`}
         valueClassName="text-primary"
       />
       <StatCell
         label="avg duration"
-        value={formatDuration(stats.avgDuration)}
+        value={
+          stats.avgDuration === null ? "—" : formatDuration(stats.avgDuration)
+        }
       />
       <StatCell
         label="runs (24h)"

@@ -18,11 +18,11 @@ export interface GitHubRepository {
     type?: string;
   };
   stats?: {
-    successRate: number;
-    failureRate: number;
-    avgDuration: number;
-    minDuration: number;
-    maxDuration: number;
+    successRate: number | null;
+    failureRate: number | null;
+    avgDuration: number | null;
+    minDuration: number | null;
+    maxDuration: number | null;
   };
   recent_runs?: GitHubWorkflowRun[];
 }
@@ -67,9 +67,11 @@ export type RepoRunsResult =
 export interface WorkflowStats {
   totalRepos: number;
   runningWorkflows: number;
-  successRate: number;
-  failureRate: number;
+  /** Over runs created in the last 24h; null when none have finished */
+  successRate: number | null;
+  failureRate: number | null;
   totalRuns: number;
-  avgDuration: number; // in seconds
+  /** In seconds; null when no run has a usable duration */
+  avgDuration: number | null;
   activeRunsLast24h: number;
 }

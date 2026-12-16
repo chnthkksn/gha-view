@@ -29,7 +29,16 @@ interface RepoListProps {
   onRepoClick?: (fullName: string) => void;
 }
 
-function successColor(rate: number): string {
+function formatPercent(rate: number | null): string {
+  return rate === null ? "—" : `${rate}%`;
+}
+
+function formatOptionalDuration(seconds: number | null): string {
+  return seconds === null ? "—" : formatDurationCompact(seconds);
+}
+
+function successColor(rate: number | null): string {
+  if (rate === null) return "text-muted-foreground";
   if (rate >= 90) return "text-primary";
   if (rate >= 60) return "text-warning";
   return "text-destructive";
@@ -149,10 +158,10 @@ export function RepoList({
                     <span
                       className={cn(
                         "text-[11px] font-semibold shrink-0",
-                        successColor(repo.stats.successRate || 0),
+                        successColor(repo.stats.successRate),
                       )}
                     >
-                      {repo.stats.successRate}%
+                      {formatPercent(repo.stats.successRate)}
                     </span>
                   )}
                   <a
@@ -189,19 +198,19 @@ export function RepoList({
                   <div className="grid grid-cols-3 gap-2 text-[10.5px] text-muted-foreground/70 pt-1.5 mt-1.5 border-t border-border/40">
                     <div className="flex items-center gap-1">
                       <span className="font-medium text-foreground">
-                        {formatDurationCompact(repo.stats.minDuration || 0)}
+                        {formatOptionalDuration(repo.stats.minDuration)}
                       </span>
                       min
                     </div>
                     <div className="flex items-center justify-center gap-1">
                       <span className="font-medium text-foreground">
-                        {formatDurationCompact(repo.stats.avgDuration || 0)}
+                        {formatOptionalDuration(repo.stats.avgDuration)}
                       </span>
                       avg
                     </div>
                     <div className="flex items-center justify-end gap-1">
                       <span className="font-medium text-foreground">
-                        {formatDurationCompact(repo.stats.maxDuration || 0)}
+                        {formatOptionalDuration(repo.stats.maxDuration)}
                       </span>
                       max
                     </div>
@@ -281,10 +290,10 @@ export function RepoList({
                         <span
                           className={cn(
                             "font-medium",
-                            successColor(repo.stats.successRate || 0),
+                            successColor(repo.stats.successRate),
                           )}
                         >
-                          {repo.stats.successRate}%
+                          {formatPercent(repo.stats.successRate)}
                         </span>
                         success
                       </div>
@@ -294,19 +303,19 @@ export function RepoList({
                     <div className="grid grid-cols-3 gap-2 text-xs text-muted-foreground px-4 pb-1 pt-2 border-t border-border/50 mt-2">
                       <div className="flex items-center gap-1">
                         <span className="font-medium text-foreground">
-                          {formatDurationCompact(repo.stats.minDuration || 0)}
+                          {formatOptionalDuration(repo.stats.minDuration)}
                         </span>
                         min
                       </div>
                       <div className="flex items-center justify-center gap-1">
                         <span className="font-medium text-foreground">
-                          {formatDurationCompact(repo.stats.avgDuration || 0)}
+                          {formatOptionalDuration(repo.stats.avgDuration)}
                         </span>
                         avg
                       </div>
                       <div className="flex items-center justify-end gap-1">
                         <span className="font-medium text-foreground">
-                          {formatDurationCompact(repo.stats.maxDuration || 0)}
+                          {formatOptionalDuration(repo.stats.maxDuration)}
                         </span>
                         max
                       </div>

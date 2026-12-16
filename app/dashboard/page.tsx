@@ -16,7 +16,7 @@ import {
   useRepositories,
 } from "@/hooks/use-github-data";
 import {
-  calculateRepoRunStats,
+  summarizeRuns,
   calculateWorkflowStats,
 } from "@/lib/utils/github-helpers";
 import { Github, RefreshCw } from "lucide-react";
@@ -65,7 +65,7 @@ export default function DashboardPage() {
           ? {
               ...repo,
               recent_runs: entry.runs,
-              stats: calculateRepoRunStats(entry.runs),
+              stats: summarizeRuns(entry.runs),
             }
           : repo;
       }),

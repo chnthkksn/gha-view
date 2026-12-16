@@ -1,9 +1,5 @@
-import { formatDistanceToNow, format, differenceInSeconds } from "date-fns";
-import type {
-  GitHubRepository,
-  GitHubWorkflowRun,
-  WorkflowStats,
-} from "@/types/github";
+import { formatDistanceToNow, format } from "date-fns";
+import type { GitHubWorkflowRun, WorkflowStats } from "@/types/github";
 
 /**
  * Format a timestamp to relative time (e.g., "2 hours ago")
@@ -17,15 +13,6 @@ export function formatRelativeTime(timestamp: string): string {
  */
 export function formatTime(timestamp: number | Date): string {
   return format(new Date(timestamp), "h:mm:ss a");
-}
-
-/**
- * Calculate workflow duration in seconds
- */
-export function calculateDuration(startTime: string, endTime?: string): number {
-  const start = new Date(startTime);
-  const end = endTime ? new Date(endTime) : new Date();
-  return differenceInSeconds(end, start);
 }
 
 /**
@@ -120,75 +107,99 @@ export function getStatusText(
   return status.charAt(0).toUpperCase() + status.slice(1).replace("_", " ");
 }
 
+/** Longest run we treat as real; longer "durations" are stale timestamps. */
+const MAX_RUN_DURATION = 24 * 60 * 60;
+
+/** Conclusions that count as a failed run. */
+const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure"]);
+/** Conclusions that say nothing about pass/fail, so are left out of rates. */
+const UNRATED_CONCLUSIONS = new Set(["skipped", "neutral", "stale"]);
+
 /**
- * Calculate workflow statistics
+ * Duration of a run's latest attempt, in seconds.
+ *
+ * `run_started_at` is reset on re-runs, so this measures the latest attempt
+ * rather than time since the run was first created. For completed runs the
+ * end is `updated_at`, the closest the runs API gives to a finish time
+ * (exact timing needs one extra request per run). Returns null when the
+ * duration can't be trusted (negative, or over 24h for a finished run).
+ */
+export function getRunDuration(
+  run: GitHubWorkflowRun,
+  now: number = Date.now()
+): number | null {
+  const start = new Date(run.run_started_at || run.created_at).getTime();
+  const end =
+    run.status === "completed" ? new Date(run.updated_at).getTime() : now;
+  const seconds = Math.round((end - start) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  if (run.status === "completed" && seconds > MAX_RUN_DURATION) return null;
+  return seconds;
+}
+
+export interface RunSummary {
+  /** % of rated completed runs that succeeded; null if there are none */
+  successRate: number | null;
+  /** % of rated completed runs that failed; null if there are none */
+  failureRate: number | null;
+  avgDuration: number | null;
+  minDuration: number | null;
+  maxDuration: number | null;
+}
+
+/**
+ * Success/failure rates and durations over completed runs. Shared by the
+ * overall stats and the per-repo stats so both use the same rules.
+ */
+export function summarizeRuns(runs: GitHubWorkflowRun[]): RunSummary {
+  const completed = runs.filter((run) => run.status === "completed");
+  const rated = completed.filter(
+    (run) => run.conclusion && !UNRATED_CONCLUSIONS.has(run.conclusion)
+  );
+  const pct = (n: number) =>
+    rated.length > 0 ? Math.round((n / rated.length) * 100) : null;
+
+  const durations = completed
+    .map((run) => getRunDuration(run))
+    .filter((d): d is number => d !== null);
+
+  return {
+    successRate: pct(rated.filter((r) => r.conclusion === "success").length),
+    failureRate: pct(
+      rated.filter((r) => FAILED_CONCLUSIONS.has(r.conclusion ?? "")).length
+    ),
+    avgDuration: durations.length
+      ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+      : null,
+    minDuration: durations.length ? Math.min(...durations) : null,
+    maxDuration: durations.length ? Math.max(...durations) : null,
+  };
+}
+
+/**
+ * Overall dashboard stats. Success rate covers runs created in the last
+ * 24h (as the stats bar labels it); average duration covers all loaded runs.
  */
 export function calculateWorkflowStats(
   runs: GitHubWorkflowRun[],
-  totalRepos: number
+  totalRepos: number,
+  now: number = Date.now()
 ): WorkflowStats {
-  const runningWorkflows = runs.filter(
-    (run) => run.status === "in_progress"
-  ).length;
-
-  const completedRuns = runs.filter((run) => run.status === "completed");
-  const successfulRuns = completedRuns.filter(
-    (run) => run.conclusion === "success"
-  ).length;
-  const failedRuns = completedRuns.filter(
-    (run) => run.conclusion === "failure"
-  ).length;
-
-  const successRate =
-    completedRuns.length > 0
-      ? (successfulRuns / completedRuns.length) * 100
-      : 0;
-
-  const failureRate =
-    completedRuns.length > 0 ? (failedRuns / completedRuns.length) * 100 : 0;
-
-  // Calculate Average Duration
-  // Filter for runs in the last 30 days to prevent ancient runs from skewing stats
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-  const recentCompletedRuns = completedRuns.filter(
-    (run) => new Date(run.created_at) > thirtyDaysAgo
+  const dayAgo = now - 24 * 60 * 60 * 1000;
+  const last24h = runs.filter(
+    (run) => new Date(run.created_at).getTime() > dayAgo
   );
-
-  const totalDuration = recentCompletedRuns.reduce((acc, run) => {
-    // Only calculate if we have both start and update times, and run_started_at is usually more accurate if available
-    const start = run.run_started_at || run.created_at;
-    const end = run.updated_at; // Use updated_at as proxy for completion time
-
-    let duration = calculateDuration(start, end);
-
-    // Sanity check: If duration is > 24 hours (86400s), it's likely a bug or stale run. Cap it or ignore.
-    // Also ignore negative durations.
-    if (duration < 0) return acc;
-    if (duration > 86400) duration = 86400; // Cap at 24 hours
-
-    return acc + duration;
-  }, 0);
-
-  const avgDuration =
-    recentCompletedRuns.length > 0
-      ? Math.round(totalDuration / recentCompletedRuns.length)
-      : 0;
-
-  // Calculate Active Runs (Last 24h)
-  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const activeRunsLast24h = runs.filter(
-    (run) => new Date(run.created_at) > oneDayAgo
-  ).length;
+  const recent = summarizeRuns(last24h);
+  const all = summarizeRuns(runs);
 
   return {
     totalRepos,
-    runningWorkflows,
-    successRate: Math.round(successRate),
-    failureRate: Math.round(failureRate),
+    runningWorkflows: runs.filter((run) => run.status === "in_progress").length,
+    successRate: recent.successRate,
+    failureRate: recent.failureRate,
     totalRuns: runs.length,
-    avgDuration,
-    activeRunsLast24h,
+    avgDuration: all.avgDuration,
+    activeRunsLast24h: last24h.length,
   };
 }
 
@@ -203,36 +214,4 @@ export function formatDurationCompact(seconds: number): string {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
   return `${hours}h ${remainingMinutes}m`;
-}
-
-/**
- * Per-repo stats shown in the repo list (success/failure rate, durations).
- * Runs older than 400 days are ignored so stale runs don't skew durations.
- */
-export function calculateRepoRunStats(
-  runs: GitHubWorkflowRun[]
-): NonNullable<GitHubRepository["stats"]> {
-  const cutoff = Date.now() - 400 * 24 * 60 * 60 * 1000;
-  const completed = runs.filter(
-    (run) =>
-      run.status === "completed" && new Date(run.created_at).getTime() > cutoff
-  );
-  const pct = (n: number) =>
-    completed.length > 0 ? Math.round((n / completed.length) * 100) : 0;
-
-  const durations = completed
-    .map((run) =>
-      calculateDuration(run.run_started_at || run.created_at, run.updated_at)
-    )
-    .filter((d) => d > 0 && d < 86400);
-
-  return {
-    successRate: pct(completed.filter((r) => r.conclusion === "success").length),
-    failureRate: pct(completed.filter((r) => r.conclusion === "failure").length),
-    avgDuration: durations.length
-      ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
-      : 0,
-    minDuration: durations.length ? Math.min(...durations) : 0,
-    maxDuration: durations.length ? Math.max(...durations) : 0,
-  };
 }

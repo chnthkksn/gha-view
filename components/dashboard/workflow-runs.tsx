@@ -21,7 +21,7 @@ import type { GitHubWorkflowRun } from "@/types/github";
 import {
   formatRelativeTime,
   formatDuration,
-  calculateDuration,
+  getRunDuration,
   getStatusColor,
   getStatusTextColor,
   getStatusText,
@@ -37,16 +37,6 @@ import {
 interface WorkflowRunsProps {
   runs: GitHubWorkflowRun[];
   isLoading?: boolean;
-}
-
-function getRunDuration(run: GitHubWorkflowRun): number {
-  let duration = calculateDuration(
-    run.run_started_at || run.created_at,
-    run.status === "completed" ? run.updated_at : undefined
-  );
-  if (duration > 86400) duration = 86400;
-  if (duration < 0) duration = 0;
-  return duration;
 }
 
 export function WorkflowRuns({ runs, isLoading }: WorkflowRunsProps) {
@@ -263,7 +253,7 @@ export function WorkflowRuns({ runs, isLoading }: WorkflowRunsProps) {
                         </a>
                       </TableCell>
                       <TableCell className="text-right text-muted-foreground">
-                        {formatDuration(duration)}
+                        {duration === null ? "—" : formatDuration(duration)}
                       </TableCell>
                       <TableCell
                         className="text-right text-muted-foreground/70"
@@ -390,7 +380,7 @@ export function WorkflowRuns({ runs, isLoading }: WorkflowRunsProps) {
 
                         <div className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
-                          <span>{formatDuration(duration)}</span>
+                          <span>{duration === null ? "—" : formatDuration(duration)}</span>
                         </div>
                       </div>
 
