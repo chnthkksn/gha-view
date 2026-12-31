@@ -59,13 +59,20 @@ function getDeviceIcon(uaString: string) {
   return <Laptop className="h-4 w-4 shrink-0 text-muted-foreground" />;
 }
 
+/** The server wants a sign-in from the last day for sensitive actions. */
+class SignInTooOldError extends Error {}
+
 /** The auth client returns errors instead of throwing them. */
 function unwrap<T>(result: {
   data: T | null;
-  error: { message?: string } | null;
+  error: { message?: string; code?: string } | null;
 }): T | null {
-  if (result.error) throw new Error(result.error.message || "Request failed");
-  return result.data;
+  const { data, error } = result;
+  if (error?.code === "SESSION_NOT_FRESH" || error?.code === "SESSION_EXPIRED") {
+    throw new SignInTooOldError(error.message);
+  }
+  if (error) throw new Error(error.message || "Request failed");
+  return data;
 }
 
 export default function SecurityPage() {
@@ -80,6 +87,8 @@ export default function SecurityPage() {
     queryFn: async () =>
       (unwrap(await listSessions()) as SessionData[] | null) ?? [],
     enabled: !!userId,
+    retry: (count, error) =>
+      !(error instanceof SignInTooOldError) && count < 2,
   });
   const passkeys = useQuery({
     queryKey: ["passkeys", userId],
@@ -101,13 +110,16 @@ export default function SecurityPage() {
 
   const handleCreatePasskey = async (name: string) => {
     try {
-      const result = await passkey.addPasskey({ name });
-      if (result?.error) throw new Error(result.error.message);
+      unwrap(await passkey.addPasskey({ name }));
       await passkeys.refetch();
       toast.success("Passkey added");
     } catch (error) {
       console.error("Failed to add passkey:", error);
-      toast.error("Couldn't add the passkey. Please try again.");
+      toast.error(
+        error instanceof SignInTooOldError
+          ? "For your safety, sign out and back in, then add your passkey."
+          : "Couldn't add the passkey. Please try again."
+      );
     }
   };
 
@@ -127,7 +139,11 @@ export default function SecurityPage() {
       unwrap(await deleteUser());
     } catch (error) {
       console.error("Failed to delete account:", error);
-      toast.error("Couldn't delete your account.");
+      toast.error(
+        error instanceof SignInTooOldError
+          ? "For your safety, sign out and back in, then delete your account."
+          : "Couldn't delete your account. Please try again."
+      );
       return;
     }
     await clearDashboardData(queryClient);
@@ -252,7 +268,7 @@ export default function SecurityPage() {
               </Button>
             }
             title="Delete your account?"
-            description="This can't be undone. Your account and its GitHub connection will be removed, and every device signed out."
+            description="This can't be undone. Your account, GitHub connection and passkeys will be removed, and every device signed out."
             confirmLabel="Delete account"
             variant="destructive"
             onConfirm={handleDeleteAccount}
@@ -302,7 +318,7 @@ function QueryRows({
   name,
   children,
 }: {
-  query: { isPending: boolean; isError: boolean; refetch: () => unknown };
+  query: { isPending: boolean; error: Error | null; refetch: () => unknown };
   name: string;
   children: ReactNode;
 }) {
@@ -314,7 +330,14 @@ function QueryRows({
       </li>
     );
   }
-  if (query.isError) {
+  if (query.error instanceof SignInTooOldError) {
+    return (
+      <li className="py-4 text-[15px] text-muted-foreground">
+        For your safety, sign out and back in to see your {name}.
+      </li>
+    );
+  }
+  if (query.error) {
     return (
       <li className="flex min-h-16 items-center justify-between gap-3 text-[15px]">
         Couldn&apos;t load your {name}.

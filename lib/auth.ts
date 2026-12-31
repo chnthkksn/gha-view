@@ -20,6 +20,20 @@ export const auth = betterAuth({
       scope: ["repo", "workflow", "read:org", "read:user", "user:email"],
     },
   },
+  user: {
+    deleteUser: {
+      enabled: true,
+      // better-auth removes the user, sessions and GitHub account, not passkeys
+      afterDelete: async (user) => {
+        try {
+          await deletePasskeys(user.id);
+        } catch (error) {
+          // The account is already gone, so don't report the deletion as failed
+          console.error("Failed to delete passkeys of a deleted user:", error);
+        }
+      },
+    },
+  },
   plugins: [twoFactor(), passkey()],
   trustedOrigins: [
     process.env.BETTER_AUTH_URL ||
@@ -27,5 +41,13 @@ export const auth = betterAuth({
       "http://localhost:3000",
   ],
 });
+
+async function deletePasskeys(userId: string): Promise<void> {
+  const { adapter } = await auth.$context;
+  await adapter.deleteMany({
+    model: "passkey",
+    where: [{ field: "userId", value: userId }],
+  });
+}
 
 export type Session = typeof auth.$Infer.Session;
