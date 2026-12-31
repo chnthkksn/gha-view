@@ -48,9 +48,9 @@ export function AddPasskeyDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add New Passkey</DialogTitle>
+          <DialogTitle>Add a passkey</DialogTitle>
           <DialogDescription>
-            Give your passkey a name to identify it later.
+            Name it after the device, so you can tell your passkeys apart.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -76,7 +76,7 @@ export function AddPasskeyDialog({
             </Button>
             <Button type="submit" disabled={!name.trim() || isLoading}>
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create Passkey
+              Create passkey
             </Button>
           </DialogFooter>
         </form>

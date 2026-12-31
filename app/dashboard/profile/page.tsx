@@ -1,222 +1,153 @@
 "use client";
 
+import { useState } from "react";
+import { ExternalLink, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { useSession, updateUser } from "@/lib/auth-client";
+import {
+  AccountPage,
+  AccountPanel,
+} from "@/components/dashboard/account-page";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, ArrowLeft } from "lucide-react";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
 
 export default function ProfilePage() {
   const { data: session, refetch } = useSession();
-  const router = useRouter();
-  const [isEditing, setIsEditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const user = session?.user;
 
-  if (!session?.user) {
-    return null;
-  }
+  return (
+    <AccountPage
+      title="Profile"
+      description="How you appear in GHA View. Changes here don't affect GitHub."
+    >
+      {user && (
+        <>
+          <AccountPanel title="Your details">
+            {/* Remounts with the saved values after an update */}
+            <ProfileForm
+              key={`${user.name}|${user.image}`}
+              name={user.name}
+              image={user.image ?? ""}
+              onSaved={refetch}
+            />
+          </AccountPanel>
 
-  const { user } = session;
-  const initials = (user.name || "U")
-    .split(" ")
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+          <AccountPanel title="Account">
+            <dl className="divide-y divide-border border-t border-border text-[15px]">
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3">
+                <dt className="text-muted-foreground">Email</dt>
+                <dd className="min-w-0 break-all">{user.email}</dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3">
+                <dt className="text-muted-foreground">Member since</dt>
+                <dd>
+                  {user.createdAt
+                    ? new Date(user.createdAt).toLocaleDateString(undefined, {
+                        dateStyle: "long",
+                      })
+                    : "—"}
+                </dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 pt-3">
+                <dt className="text-muted-foreground">GitHub access</dt>
+                <dd>
+                  <a
+                    href={`https://github.com/settings/connections/applications/${process.env.NEXT_PUBLIC_GITHUB_CLIENT_ID}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:underline"
+                  >
+                    Manage on GitHub
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                  </a>
+                </dd>
+              </div>
+            </dl>
+          </AccountPanel>
+        </>
+      )}
+    </AccountPage>
+  );
+}
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setMessage(null);
+function ProfileForm({
+  name: savedName,
+  image: savedImage,
+  onSaved,
+}: {
+  name: string;
+  image: string;
+  onSaved: () => Promise<void>;
+}) {
+  const [name, setName] = useState(savedName);
+  const [image, setImage] = useState(savedImage);
+  const [isSaving, setIsSaving] = useState(false);
+  const hasChanges = name.trim() !== savedName || image.trim() !== savedImage;
 
-    const formData = new FormData(e.currentTarget);
-    const name = formData.get("name") as string;
-    const image = formData.get("image") as string;
-
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsSaving(true);
     try {
-      await updateUser({
-        name,
-        image,
+      const { error } = await updateUser({
+        name: name.trim(),
+        image: image.trim(),
       });
-      await refetch();
-      setMessage({ type: "success", text: "profile updated successfully" });
-      setIsEditing(false);
-      router.refresh();
-    } catch {
-      setMessage({
-        type: "error",
-        text: "Failed to update profile. Please try again.",
-      });
+      if (error) throw new Error(error.message);
+      await onSaved();
+      toast.success("Profile saved");
+    } catch (error) {
+      console.error("Failed to save profile:", error);
+      toast.error("Couldn't save your profile. Please try again.");
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
   return (
-    <div className="max-w-[760px] mx-auto px-5 py-7 pb-20 md:pb-14">
-      <button
-        onClick={() => router.push("/dashboard")}
-        className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground text-[13px] mb-5 cursor-pointer transition-colors"
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <Avatar className="h-16 w-16">
+        <AvatarImage src={image || undefined} alt="" />
+        <AvatarFallback className="bg-secondary text-lg font-semibold text-muted-foreground">
+          {initials(name)}
+        </AvatarFallback>
+      </Avatar>
+      <div className="space-y-2">
+        <Label htmlFor="name">Display name</Label>
+        <Input
+          id="name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
+          required
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="image">Picture URL</Label>
+        <Input
+          id="image"
+          type="url"
+          value={image}
+          onChange={(e) => setImage(e.target.value)}
+          placeholder="https://"
+        />
+      </div>
+      <Button
+        type="submit"
+        disabled={!hasChanges || !name.trim() || isSaving}
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        back to dashboard
-      </button>
-
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight mb-1">
-            profile
-          </h1>
-          <p className="text-muted-foreground text-[13px]">
-            manage your account settings and preferences
-          </p>
-        </div>
-        <Button
-          onClick={() => setIsEditing(!isEditing)}
-          variant={isEditing ? "outline" : "default"}
-          className={cn(
-            "text-[13px] font-semibold h-auto py-2 px-3.5",
-            !isEditing && "bg-primary text-primary-foreground hover:bg-primary/90"
-          )}
-        >
-          {isEditing ? "cancel" : "edit profile"}
-        </Button>
-      </div>
-
-      <div className="bg-card border border-border rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-border">
-          <div className="text-sm font-semibold">Personal information</div>
-          <div className="text-muted-foreground text-[13px] mt-0.5">
-            {isEditing ? "editing mode" : "your public profile details from GitHub"}
-          </div>
-        </div>
-
-        {isEditing ? (
-          <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="name"
-                className="text-[13px] text-muted-foreground uppercase tracking-wider"
-              >
-                display name
-              </Label>
-              <Input
-                id="name"
-                name="name"
-                defaultValue={user.name || ""}
-                placeholder="Your Display Name"
-                required
-                className="bg-background border-foreground/[0.12] text-sm"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="image"
-                className="text-[13px] text-muted-foreground uppercase tracking-wider"
-              >
-                avatar url
-              </Label>
-              <Input
-                id="image"
-                name="image"
-                defaultValue={user.image || ""}
-                placeholder="https://github.com/..."
-                className="bg-background border-foreground/[0.12] text-sm"
-              />
-            </div>
-
-            {message && (
-              <div
-                className={cn(
-                  "p-2.5 rounded-md text-[13px]",
-                  message.type === "success"
-                    ? "bg-primary/10 text-primary"
-                    : "bg-destructive/10 text-destructive"
-                )}
-              >
-                {message.text}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsEditing(false)}
-                disabled={isLoading}
-                className="text-[13px] font-medium h-auto py-2 px-4 border-foreground/[0.14]"
-              >
-                cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isLoading}
-                className="text-[13px] font-bold h-auto py-2 px-4 bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {isLoading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                save changes
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <div className="p-5">
-            {message && (
-              <div className="flex items-center gap-2 bg-primary/10 border border-primary/25 text-primary rounded-md px-3 py-2 text-[13px] mb-4.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                {message.text}
-              </div>
-            )}
-            <div className="flex items-center gap-4 mb-5">
-              <Avatar className="h-16 w-16 border border-foreground/[0.12]">
-                <AvatarImage src={user.image || undefined} />
-                <AvatarFallback className="bg-secondary text-muted-foreground text-lg font-bold">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <div className="text-lg font-bold">{user.name}</div>
-                <div className="text-muted-foreground text-sm">
-                  {user.email}
-                </div>
-              </div>
-            </div>
-            <div className="grid gap-2.5">
-              <div className="bg-sidebar border border-foreground/[0.06] rounded-lg px-3.5 py-3">
-                <div className="text-muted-foreground text-[13px] uppercase tracking-wider mb-1">
-                  display name
-                </div>
-                <div className="text-sm font-medium">{user.name}</div>
-              </div>
-              <div className="bg-sidebar border border-foreground/[0.06] rounded-lg px-3.5 py-3">
-                <div className="text-muted-foreground text-[13px] uppercase tracking-wider mb-1">
-                  email address
-                </div>
-                <div className="text-sm font-medium break-all">
-                  {user.email}
-                </div>
-              </div>
-              <div className="bg-sidebar border border-foreground/[0.06] rounded-lg px-3.5 py-3">
-                <div className="text-muted-foreground text-[13px] uppercase tracking-wider mb-1">
-                  member since
-                </div>
-                <div className="text-sm font-medium">
-                  {user.createdAt
-                    ? new Date(user.createdAt).toLocaleDateString()
-                    : new Date().toLocaleDateString()}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+        {isSaving && <Loader2 className="animate-spin" />}
+        Save changes
+      </Button>
+    </form>
   );
+}
+
+function initials(name: string): string {
+  const letters = name
+    .split(" ")
+    .map((part) => part[0])
+    .join("");
+  return (letters || "U").slice(0, 2).toUpperCase();
 }

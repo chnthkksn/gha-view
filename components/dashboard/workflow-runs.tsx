@@ -112,7 +112,7 @@ export function WorkflowRuns({
       ) : isLoading ? (
         <div className="divide-y divide-border border-y border-border">
           {[...Array(8)].map((_, i) => (
-            <div key={i} className="flex h-[58px] items-center gap-3">
+            <div key={i} className="flex h-16 items-center gap-3 px-3 md:px-4">
               <div className="h-4 w-4 animate-pulse rounded-full bg-muted" />
               <div className="h-3 w-2/5 animate-pulse rounded bg-muted" />
               <div className="ml-auto h-3 w-16 animate-pulse rounded bg-muted" />
@@ -185,7 +185,7 @@ function RunRow({ run, now }: { run: GitHubWorkflowRun; now: number }) {
   return (
     <li
       className={cn(
-        "relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 text-sm transition-colors hover:bg-accent/50 xl:gap-x-4",
+        "relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-3 text-sm transition-colors hover:bg-accent/50 md:px-4 xl:gap-x-4",
         ROW_COLUMNS
       )}
     >
