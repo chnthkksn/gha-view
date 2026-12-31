@@ -26,7 +26,7 @@ export function ActiveRuns({ runs, typical, isLoading }: ActiveRunsProps) {
   const visible = showAll ? runs : runs.slice(0, COLLAPSED_COUNT);
 
   return (
-    <section aria-labelledby="active-runs-title">
+    <section aria-labelledby="active-runs-title" className="panel">
       <div className="mb-3 flex items-baseline justify-between">
         <h2 id="active-runs-title" className="text-lg font-semibold">
           Running now
@@ -47,7 +47,7 @@ export function ActiveRuns({ runs, typical, isLoading }: ActiveRunsProps) {
       </div>
 
       {runs.length > 0 ? (
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 wide:grid-cols-1">
           {visible.map((run) => (
             <ActiveRun
               key={run.id}
@@ -57,7 +57,7 @@ export function ActiveRuns({ runs, typical, isLoading }: ActiveRunsProps) {
           ))}
         </ul>
       ) : isLoading ? (
-        <div className="h-[106px] animate-pulse rounded-lg bg-card" />
+        <div className="h-[106px] animate-pulse rounded-lg bg-muted" />
       ) : (
         <p className="text-[15px] text-muted-foreground">
           Nothing is running. New runs show up here with their progress.
@@ -87,7 +87,7 @@ function ActiveRun({
   }
 
   return (
-    <li className="relative min-w-0 rounded-lg bg-card p-4 transition-colors hover:bg-accent">
+    <li className="relative min-w-0 rounded-lg border border-border bg-background p-4 transition-colors hover:bg-accent">
       <div className="flex items-center gap-2.5">
         <StatusIcon run={run} />
         <a

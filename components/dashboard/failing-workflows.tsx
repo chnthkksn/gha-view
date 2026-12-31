@@ -19,7 +19,7 @@ export function FailingWorkflows({ failing }: { failing: FailingWorkflow[] }) {
   const visible = showAll ? failing : failing.slice(0, COLLAPSED_COUNT);
 
   return (
-    <section aria-labelledby="failing-title">
+    <section aria-labelledby="failing-title" className="panel">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2
           id="failing-title"
@@ -40,7 +40,7 @@ export function FailingWorkflows({ failing }: { failing: FailingWorkflow[] }) {
           </button>
         )}
       </div>
-      <ul className="grid gap-x-3 gap-y-2 md:grid-cols-2">
+      <ul className="grid gap-x-3 gap-y-2 md:grid-cols-2 wide:grid-cols-1">
         {visible.map(({ run, streak, since, isRetrying }) => (
           <li
             key={run.id}

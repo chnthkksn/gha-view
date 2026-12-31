@@ -25,7 +25,7 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number]["id"];
 
 const ROW_COLUMNS =
-  "xl:grid-cols-[1rem_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_4.5rem_2.5rem]";
+  "xl:grid-cols-[1rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.8fr)_4.5rem_2.5rem]";
 
 interface WorkflowRunsProps {
   /** Finished runs, newest first */
@@ -56,7 +56,7 @@ export function WorkflowRuns({
   }, [runs, search, filter]);
 
   return (
-    <section aria-labelledby="runs-title" className="min-w-0">
+    <section aria-labelledby="runs-title" className="panel">
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-3">
         <h2 id="runs-title" className="text-lg font-semibold">
           Finished runs
@@ -160,7 +160,7 @@ function RunRows({ runs }: { runs: GitHubWorkflowRun[] }) {
 
   return (
     <>
-      <ul className="divide-y divide-border border-y border-border">
+      <ul className="divide-y divide-border border-t border-border">
         {runs.slice(0, limit).map((run) => (
           <RunRow key={run.id} run={run} now={now} />
         ))}
@@ -168,7 +168,7 @@ function RunRows({ runs }: { runs: GitHubWorkflowRun[] }) {
       {remaining > 0 && (
         <button
           onClick={() => setLimit(limit + PAGE_SIZE)}
-          className="mt-3 h-11 w-full cursor-pointer rounded-md text-[15px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+          className="mt-3 h-11 w-full cursor-pointer rounded-md text-[15px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
         >
           Show {Math.min(PAGE_SIZE, remaining)} more
         </button>
@@ -185,7 +185,7 @@ function RunRow({ run, now }: { run: GitHubWorkflowRun; now: number }) {
   return (
     <li
       className={cn(
-        "relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 text-sm transition-colors hover:bg-card xl:gap-x-4",
+        "relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 text-sm transition-colors hover:bg-accent/50 xl:gap-x-4",
         ROW_COLUMNS
       )}
     >

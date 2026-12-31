@@ -219,7 +219,7 @@ export default function DashboardPage() {
         // The library hides overflow, which would break the sticky sidebar
         className="overflow-clip! [&_.ptr\\_\\_children]:overflow-clip!"
       >
-        <main className="mx-auto max-w-[1400px] space-y-8 px-4 pt-2 pb-24 md:px-6 md:pt-4 md:pb-12">
+        <main className="space-y-4 px-4 pt-2 pb-24 md:px-6 md:pb-6">
           <SyncStatus
             phase={phase}
             progress={progress}
@@ -247,7 +247,7 @@ export default function DashboardPage() {
                   onRetry={handleRefresh}
                 />
               )}
-              <div className={cn("space-y-8", hideOnMobile("runs"))}>
+              <div className={hideOnMobile("runs")}>
                 <StatsOverview
                   stats={stats}
                   repoCount={repositories.length}
@@ -255,14 +255,22 @@ export default function DashboardPage() {
                   selectedRepo={selectedRepo}
                   onClearRepo={() => setSelectedRepo(null)}
                 />
-                <FailingWorkflows failing={failing} />
-                <ActiveRuns
-                  runs={activeRuns}
-                  typical={typical}
-                  isLoading={isFirstLoad}
-                />
               </div>
-              <div className="grid items-start gap-8 md:grid-cols-[240px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]">
+              <div className="grid items-start gap-4 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[320px_minmax(0,1fr)] wide:grid-cols-[340px_minmax(0,1fr)_420px]">
+                {/* Above the lists, or a third column on very wide screens */}
+                <div
+                  className={cn(
+                    "min-w-0 space-y-4 md:col-span-2 wide:sticky wide:top-18 wide:order-last wide:col-span-1 wide:max-h-[calc(100dvh-5.5rem)] wide:overflow-y-auto [scrollbar-width:thin]",
+                    hideOnMobile("runs")
+                  )}
+                >
+                  <FailingWorkflows failing={failing} />
+                  <ActiveRuns
+                    runs={activeRuns}
+                    typical={typical}
+                    isLoading={isFirstLoad}
+                  />
+                </div>
                 <RepoList
                   repositories={repositories}
                   isLoading={reposPending}

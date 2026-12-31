@@ -52,7 +52,7 @@ export function DashboardHeader() {
 
   return (
     <header className="hidden md:block sticky top-0 z-50 w-full bg-background/90 backdrop-blur border-b border-border">
-      <div className="px-6 flex h-14 items-center gap-6 max-w-[1400px] mx-auto">
+      <div className="px-6 flex h-14 items-center gap-6">
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <div className="w-[26px] h-[26px] rounded-md bg-primary flex items-center justify-center shrink-0">
             <span className="text-primary-foreground font-extrabold text-sm">

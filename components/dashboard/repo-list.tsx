@@ -33,7 +33,7 @@ export function RepoList({
     <section
       aria-labelledby="repos-title"
       className={cn(
-        "md:sticky md:top-20 md:flex md:max-h-[calc(100dvh-6rem)] md:flex-col",
+        "panel md:sticky md:top-18 md:flex md:max-h-[calc(100dvh-5.5rem)] md:flex-col",
         className
       )}
     >
@@ -43,7 +43,7 @@ export function RepoList({
       {isLoading ? (
         <div className="space-y-2">
           {[...Array(8)].map((_, i) => (
-            <div key={i} className="h-14 animate-pulse rounded-md bg-card" />
+            <div key={i} className="h-14 animate-pulse rounded-md bg-muted" />
           ))}
         </div>
       ) : repositories.length === 0 ? (
@@ -65,7 +65,7 @@ export function RepoList({
                   aria-pressed={isSelected}
                   className={cn(
                     "w-full cursor-pointer rounded-md px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                    isSelected ? "bg-accent" : "hover:bg-card"
+                    isSelected ? "bg-accent" : "hover:bg-accent/50"
                   )}
                 >
                   <span className="flex items-center gap-1.5">
