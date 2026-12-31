@@ -1,5 +1,7 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { clearDashboardData } from "@/hooks/use-dashboard-cache";
 import {
   useSession,
   listSessions,
@@ -59,6 +61,7 @@ function getDeviceIcon(uaString: string) {
 export default function SecurityPage() {
   const { data: session } = useSession();
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const [isAddPasskeyOpen, setIsAddPasskeyOpen] = useState(false);
 
@@ -293,6 +296,7 @@ export default function SecurityPage() {
             variant="destructive"
             onConfirm={async () => {
               await deleteUser();
+              await clearDashboardData(queryClient);
               router.push("/");
             }}
           />

@@ -1,4 +1,5 @@
 import { Octokit, RequestError } from "octokit";
+import { RUNS_PER_REPO } from "@/lib/utils/github-helpers";
 import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import type { GitHubRepository, GitHubWorkflowRun } from "@/types/github";
 
@@ -8,6 +9,12 @@ export class GitHubClient {
   constructor(accessToken: string) {
     this.octokit = new Octokit({
       auth: accessToken,
+      // The bundled throttling starts at most one GraphQL request per second,
+      // shared by every user of this server process, which made discovery take
+      // seconds per org. We cap concurrency ourselves (ORG_CONCURRENCY, and
+      // CONCURRENCY in /api/runs) and stop when GitHub says to (rateLimitDelay).
+      throttle: { enabled: false },
+      retry: { doNotRetry: [400, 401, 403, 404, 410, 422, 429, 451] },
     });
   }
 
@@ -174,6 +181,22 @@ export class GitHubClient {
 }
 
 /**
+ * Seconds to wait if GitHub refused a request over a rate limit (primary or
+ * secondary), or null for any other error.
+ */
+export function rateLimitDelay(error: unknown): number | null {
+  if (!(error instanceof RequestError)) return null;
+  if (error.status !== 403 && error.status !== 429) return null;
+  const headers = error.response?.headers ?? {};
+  if (headers["retry-after"]) return Number(headers["retry-after"]) || 60;
+  if (headers["x-ratelimit-remaining"] === "0") {
+    const reset = Number(headers["x-ratelimit-reset"]) * 1000;
+    return Math.max(1, Math.ceil((reset - Date.now()) / 1000)) || 60;
+  }
+  return error.status === 429 || /rate limit/i.test(error.message) ? 60 : null;
+}
+
+/**
  * Create a GitHub client instance with the user's access token
  */
 export function createGitHubClient(accessToken: string): GitHubClient {
@@ -187,7 +210,6 @@ export function createGitHubClient(accessToken: string): GitHubClient {
 /** Max pages (of 100) per GraphQL connection, i.e. 1000 repos per source. */
 const MAX_PAGES = 10;
 const ORG_CONCURRENCY = 4;
-const RUNS_PER_REPO = 30;
 
 const REPO_FRAGMENT = `
   fragment RepoFragment on Repository {
@@ -204,6 +226,7 @@ const REPO_FRAGMENT = `
       avatarUrl
       __typename
     }
+    defaultBranchRef { name }
     hasWorkflows: object(expression: "HEAD:.github/workflows") {
       ... on Tree {
         oid
@@ -271,6 +294,7 @@ interface RepoNode {
   isPrivate: boolean;
   stargazerCount: number;
   owner: { login: string; avatarUrl: string; __typename: string };
+  defaultBranchRef: { name: string } | null;
   hasWorkflows: unknown;
 }
 
@@ -288,6 +312,7 @@ function toRepository(repo: RepoNode): GitHubRepository {
     html_url: repo.url,
     updated_at: repo.updatedAt,
     pushed_at: repo.pushedAt,
+    default_branch: repo.defaultBranchRef?.name,
     language: null,
     stargazers_count: repo.stargazerCount,
     has_actions: true,

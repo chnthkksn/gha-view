@@ -1,5 +1,12 @@
 import { formatDistanceToNow, format } from "date-fns";
-import type { GitHubWorkflowRun, WorkflowStats } from "@/types/github";
+import type {
+  GitHubRepository,
+  GitHubWorkflowRun,
+  WorkflowStats,
+} from "@/types/github";
+
+/** How many recent runs we load per repo. */
+export const RUNS_PER_REPO = 30;
 
 /**
  * Format a timestamp to relative time (e.g., "2 hours ago")
@@ -126,7 +133,26 @@ const MAX_RUN_DURATION = 24 * 60 * 60;
 /** Conclusions that count as a failed run. */
 export const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure"]);
 /** Conclusions that say nothing about pass/fail, so are left out of rates. */
-const UNRATED_CONCLUSIONS = new Set(["skipped", "neutral", "stale"]);
+const UNRATED_CONCLUSIONS = new Set([
+  "skipped",
+  "neutral",
+  "stale",
+  "cancelled",
+  "action_required",
+]);
+
+/** Did this run finish with a result that says pass or fail? */
+function isRated(run: GitHubWorkflowRun): boolean {
+  return (
+    run.status === "completed" &&
+    !!run.conclusion &&
+    !UNRATED_CONCLUSIONS.has(run.conclusion)
+  );
+}
+
+export function isFailedRun(run: GitHubWorkflowRun): boolean {
+  return isRated(run) && FAILED_CONCLUSIONS.has(run.conclusion ?? "");
+}
 
 /**
  * Duration of a run's latest attempt, in seconds.
@@ -196,9 +222,7 @@ export interface RunSummary {
  */
 export function summarizeRuns(runs: GitHubWorkflowRun[]): RunSummary {
   const completed = runs.filter((run) => run.status === "completed");
-  const rated = completed.filter(
-    (run) => run.conclusion && !UNRATED_CONCLUSIONS.has(run.conclusion)
-  );
+  const rated = completed.filter(isRated);
   const pct = (n: number) =>
     rated.length > 0 ? Math.round((n / rated.length) * 100) : null;
 
@@ -219,42 +243,110 @@ export function summarizeRuns(runs: GitHubWorkflowRun[]): RunSummary {
   };
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
 /**
- * Overall dashboard stats. Success rate covers runs created in the last
- * 24h (as the stats bar labels it); average duration covers all loaded runs.
+ * Headline stats for the given repos. Rates and counts cover runs created in
+ * the last 24h; average duration covers all loaded runs.
  */
 export function calculateWorkflowStats(
-  runs: GitHubWorkflowRun[],
-  totalRepos: number,
+  repos: GitHubRepository[],
   now: number = Date.now()
 ): WorkflowStats {
-  const dayAgo = now - 24 * 60 * 60 * 1000;
-  const last24h = runs.filter(
-    (run) => new Date(run.created_at).getTime() > dayAgo
-  );
-  const recent = summarizeRuns(last24h);
-  const all = summarizeRuns(runs);
+  const isRecent = (run: GitHubWorkflowRun) =>
+    new Date(run.created_at).getTime() > now - DAY;
+  const runs = repos.flatMap((repo) => repo.recent_runs ?? []);
+  const last24h = runs.filter(isRecent);
 
   return {
-    totalRepos,
-    runningWorkflows: runs.filter((run) => run.status === "in_progress").length,
-    successRate: recent.successRate,
-    failureRate: recent.failureRate,
-    totalRuns: runs.length,
-    avgDuration: all.avgDuration,
-    activeRunsLast24h: last24h.length,
+    successRate: summarizeRuns(last24h).successRate,
+    failedLast24h: last24h.filter(isFailedRun).length,
+    runsLast24h: last24h.length,
+    isPartial: repos.some(
+      ({ recent_runs: loaded = [] }) =>
+        loaded.length >= RUNS_PER_REPO && loaded.every(isRecent)
+    ),
+    avgDuration: summarizeRuns(runs).avgDuration,
   };
 }
 
+export interface FailingWorkflow {
+  /** The latest failed run */
+  run: GitHubWorkflowRun;
+  /** Failures in a row, within the runs we loaded */
+  streak: number;
+  /** When the first failure of the streak started */
+  since: string;
+  /** A newer run of the same workflow and branch is queued or running */
+  isRetrying: boolean;
+}
+
+/** Older failures are usually workflows nobody runs any more. */
+export const FAILING_MAX_AGE_DAYS = 30;
+
 /**
- * Format duration in a compact human-readable format (e.g., "1m 30s")
+ * Workflows that are broken right now: the latest pass-or-fail run on the
+ * repo's default branch failed. Most recent failure first.
  */
-export function formatDurationCompact(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = seconds % 60;
-  if (minutes < 60) return `${minutes}m ${remainingSeconds}s`;
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  return `${hours}h ${remainingMinutes}m`;
+export function failingWorkflows(
+  repos: GitHubRepository[],
+  now: number = Date.now()
+): FailingWorkflow[] {
+  const failing: FailingWorkflow[] = [];
+  for (const repo of repos) {
+    if (!repo.default_branch) continue;
+    const byWorkflow = new Map<number, GitHubWorkflowRun[]>();
+    for (const run of repo.recent_runs ?? []) {
+      // A fork's pull request can come from a branch with the same name
+      if (run.head_branch !== repo.default_branch) continue;
+      if (run.event.startsWith("pull_request")) continue;
+      const list = byWorkflow.get(run.workflow_id);
+      if (list) list.push(run);
+      else byWorkflow.set(run.workflow_id, [run]);
+    }
+    for (const runs of byWorkflow.values()) {
+      runs.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const rated = runs.filter(isRated);
+      const firstPass = rated.findIndex((run) => !isFailedRun(run));
+      const streak = firstPass === -1 ? rated.length : firstPass;
+      if (streak === 0) continue;
+      const run = rated[0];
+      const age = now - new Date(run.created_at).getTime();
+      if (age > FAILING_MAX_AGE_DAYS * DAY) continue;
+      failing.push({
+        run,
+        streak,
+        since: rated[streak - 1].created_at,
+        isRetrying: runs
+          .slice(0, runs.indexOf(run))
+          .some((newer) => newer.status !== "completed"),
+      });
+    }
+  }
+  return failing.sort((a, b) =>
+    b.run.created_at.localeCompare(a.run.created_at)
+  );
+}
+
+/**
+ * Matches runs containing every word of the search, in any order, across
+ * workflow, repo, branch, commit message and author.
+ */
+export function runMatcher(
+  search: string
+): (run: GitHubWorkflowRun) => boolean {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return () => true;
+  return (run) => {
+    const text = [
+      run.name,
+      run.repository.full_name,
+      run.head_branch,
+      run.head_commit?.message,
+      run.actor?.login,
+    ]
+      .join("\n")
+      .toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
 }

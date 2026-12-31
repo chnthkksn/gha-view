@@ -9,6 +9,7 @@ import { RepoList } from "@/components/dashboard/repo-list";
 import type { GitHubRepository } from "@/types/github";
 import { WorkflowRuns } from "@/components/dashboard/workflow-runs";
 import { RateLimitIndicator } from "@/components/dashboard/rate-limit-indicator";
+import { FailingWorkflows } from "@/components/dashboard/failing-workflows";
 import { ActiveRuns } from "@/components/dashboard/active-runs";
 import { SyncStatus, type SyncPhase } from "@/components/dashboard/sync-status";
 import {
@@ -19,10 +20,12 @@ import {
 import {
   summarizeRuns,
   calculateWorkflowStats,
+  failingWorkflows,
+  formatTime,
   typicalDurations,
 } from "@/lib/utils/github-helpers";
 import { RefreshCw } from "lucide-react";
-import { useMobileView, useSetDashboard } from "@/contexts/dashboard-context";
+import { useDashboardView, useSetDashboard } from "@/contexts/dashboard-context";
 import { cn } from "@/lib/utils";
 
 const NO_REPOS: GitHubRepository[] = [];
@@ -31,8 +34,15 @@ export default function DashboardPage() {
   const { data: session, isPending } = useSession();
   const router = useRouter();
   const [isAutoRefreshEnabled, setIsAutoRefreshEnabled] = useState(true);
-  const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
-  const [mobileView, setMobileView] = useMobileView();
+  const {
+    mobileView,
+    setMobileView,
+    selectedRepo: selectedName,
+    setSelectedRepo,
+    runSearch,
+    setRunSearch,
+    canFetch,
+  } = useDashboardView();
   const setDashboard = useSetDashboard();
 
   const {
@@ -42,7 +52,7 @@ export default function DashboardPage() {
     refetch: refetchRepos,
     isRefetching: reposRefetching,
   } = useRepositories({
-    enabled: !!session?.user,
+    enabled: canFetch,
     // Repo discovery is expensive: refresh it rarely, poll runs instead
     refetchInterval: isAutoRefreshEnabled ? REPO_REFRESH_INTERVAL : false,
   });
@@ -57,11 +67,12 @@ export default function DashboardPage() {
     isFetching: runsFetching,
     isError: runsFailed,
     progress,
+    pausedUntil,
     refetch: refetchRuns,
     isRefetching: runsRefetching,
     dataUpdatedAt: runsUpdatedAt,
   } = useRecentRuns(repoNames, {
-    enabled: !!session?.user,
+    enabled: canFetch,
     autoRefresh: isAutoRefreshEnabled,
   });
 
@@ -81,23 +92,33 @@ export default function DashboardPage() {
     [repoList, runsByRepo]
   );
 
-  // All recent runs, newest first, for the "Latest Runs" section
+  // Everything below the repo list covers the selected repo, or all of them
+  const selectedRepo = repositories.find(
+    (repo) => repo.full_name === selectedName
+  );
+  const visibleRepos = useMemo(
+    () => (selectedRepo ? [selectedRepo] : repositories),
+    [selectedRepo, repositories]
+  );
+
+  // Their recent runs, newest first
   const workflowRuns = useMemo(
     () =>
-      repositories
+      visibleRepos
         .flatMap((repo) => repo.recent_runs || [])
         .sort(
           (a, b) =>
             new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         ),
-    [repositories]
+    [visibleRepos]
   );
 
   const typical = useMemo(() => typicalDurations(workflowRuns), [workflowRuns]);
   const stats = useMemo(
-    () => calculateWorkflowStats(workflowRuns, repositories.length),
-    [workflowRuns, repositories.length]
+    () => calculateWorkflowStats(visibleRepos),
+    [visibleRepos]
   );
+  const failing = useMemo(() => failingWorkflows(visibleRepos), [visibleRepos]);
 
   // Repos without an entry: still loading, or GitHub returned an error
   const missingRepos = runsByRepo
@@ -115,24 +136,21 @@ export default function DashboardPage() {
   else if (isRefreshing) phase = "refreshing";
 
   const { activeRuns, finishedRuns } = useMemo(() => {
-    const visible = selectedRepo
-      ? workflowRuns.filter((r) => r.repository.full_name === selectedRepo)
-      : workflowRuns;
     return {
       // Running first, then queued or waiting
-      activeRuns: visible
+      activeRuns: workflowRuns
         .filter((r) => r.status !== "completed")
         .sort(
           (a, b) =>
             Number(b.status === "in_progress") -
             Number(a.status === "in_progress")
         ),
-      finishedRuns: visible.filter((r) => r.status === "completed"),
+      finishedRuns: workflowRuns.filter((r) => r.status === "completed"),
     };
-  }, [workflowRuns, selectedRepo]);
+  }, [workflowRuns]);
 
   const handleRepoClick = (fullName: string) => {
-    setSelectedRepo((current) => (current === fullName ? null : fullName));
+    setSelectedRepo(selectedName === fullName ? null : fullName);
     // Phones show one list at a time: go to the runs this just filtered
     setMobileView("runs");
   };
@@ -217,10 +235,12 @@ export default function DashboardPage() {
             />
           ) : (
             <>
-              {!runsFetching && (runsFailed || missingRepos > 0) && (
+              {!runsFetching && (runsFailed || missingRepos > 0 || pausedUntil > 0) && (
                 <LoadError
                   message={
-                    missingRepos > 0
+                    pausedUntil > 0
+                      ? `GitHub asked us to slow down. You can expect new runs after ${formatTime(pausedUntil)}.`
+                      : missingRepos > 0
                       ? `Couldn't load runs for ${missingRepos} of ${repoList.length} repositories.`
                       : "Couldn't check for new runs. Showing the last ones loaded."
                   }
@@ -228,7 +248,14 @@ export default function DashboardPage() {
                 />
               )}
               <div className={cn("space-y-8", hideOnMobile("runs"))}>
-                <StatsOverview stats={stats} isLoading={isFirstLoad} />
+                <StatsOverview
+                  stats={stats}
+                  repoCount={repositories.length}
+                  isLoading={isFirstLoad}
+                  selectedRepo={selectedRepo}
+                  onClearRepo={() => setSelectedRepo(null)}
+                />
+                <FailingWorkflows failing={failing} />
                 <ActiveRuns
                   runs={activeRuns}
                   typical={typical}
@@ -239,7 +266,7 @@ export default function DashboardPage() {
                 <RepoList
                   repositories={repositories}
                   isLoading={reposPending}
-                  selectedRepo={selectedRepo}
+                  selectedRepo={selectedName}
                   onRepoClick={handleRepoClick}
                   className={hideOnMobile("repos")}
                 />
@@ -247,10 +274,9 @@ export default function DashboardPage() {
                   <WorkflowRuns
                     runs={finishedRuns}
                     isLoading={isFirstLoad}
-                    selectedRepo={repositories.find(
-                      (repo) => repo.full_name === selectedRepo
-                    )}
-                    onClearRepo={() => setSelectedRepo(null)}
+                    selectedRepo={selectedRepo}
+                    search={runSearch}
+                    onSearchChange={setRunSearch}
                   />
                 </div>
               </div>

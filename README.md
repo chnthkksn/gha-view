@@ -16,7 +16,9 @@ A beautiful, auto-refreshing monitoring dashboard for GitHub Actions workflows.
 - 📊 **Live Dashboard** - Auto-refreshing workflow status (15s while runs are active, 60s when idle)
 - ⏳ **Run Progress** - Running workflows show elapsed time against how long they usually take
 - 💸 **Cheap Polling** - Conditional requests (ETags) mean unchanged repos cost no API rate limit
-- 🔍 **Smart Search** - Filter runs by repo, branch, user, or commit message
+- 🚨 **Needs Attention** - Workflows whose latest run on the default branch failed
+- 🔍 **Global Search** - Press Ctrl K (⌘K on Mac) or / to find any repo, run, branch, or commit
+- 🚀 **Instant Reloads** - Your last view is saved in the browser and refreshed in the background
 - ⚡ **Rate Limit Aware** - Smart tracking of your GitHub API usage to prevent lockouts
 - 📈 **Instant Analytics** - Success rates, failure tracking, and run duration metrics
 - 🌓 **Theme Support** - Dark and light modes, switchable from the header

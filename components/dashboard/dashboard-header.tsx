@@ -1,5 +1,7 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { clearDashboardData } from "@/hooks/use-dashboard-cache";
 import { useSession, signOut } from "@/lib/auth-client";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -15,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AutoRefreshToggle } from "@/components/dashboard/auto-refresh-toggle";
+import { CommandMenuButton } from "@/components/dashboard/command-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useDashboard } from "@/contexts/dashboard-context";
 import { cn } from "@/lib/utils";
@@ -28,6 +31,7 @@ const NAV_ITEMS = [
 export function DashboardHeader() {
   const { data: session, isPending } = useSession();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname();
   const {
     onRefresh,
@@ -40,6 +44,7 @@ export function DashboardHeader() {
 
   const handleSignOut = async () => {
     await signOut();
+    await clearDashboardData(queryClient);
     router.push("/");
   };
 
@@ -80,6 +85,7 @@ export function DashboardHeader() {
         </nav>
 
         <div className="flex items-center gap-4 ml-auto">
+          <CommandMenuButton />
           {isDashboardHome && (
             <>
               {onAutoRefreshToggle && (
@@ -88,7 +94,9 @@ export function DashboardHeader() {
                   onToggle={onAutoRefreshToggle}
                 />
               )}
-              <CompactRateLimit />
+              <div className="hidden lg:block">
+                <CompactRateLimit />
+              </div>
               {onRefresh && (
                 <button
                   onClick={onRefresh}

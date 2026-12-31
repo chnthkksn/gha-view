@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ExternalLink, GitBranch, Search, X } from "lucide-react";
+import { ExternalLink, GitBranch, Search } from "lucide-react";
 import { StatusIcon } from "@/components/dashboard/status-icon";
 import { useNow } from "@/hooks/use-now";
 import type { GitHubRepository, GitHubWorkflowRun } from "@/types/github";
@@ -10,6 +10,7 @@ import {
   formatAgo,
   formatDuration,
   getRunDuration,
+  runMatcher,
 } from "@/lib/utils/github-helpers";
 import { cn } from "@/lib/utils";
 
@@ -31,32 +32,26 @@ interface WorkflowRunsProps {
   runs: GitHubWorkflowRun[];
   isLoading?: boolean;
   selectedRepo?: GitHubRepository;
-  onClearRepo: () => void;
+  search: string;
+  onSearchChange: (search: string) => void;
 }
 
 export function WorkflowRuns({
   runs,
   isLoading,
   selectedRepo,
-  onClearRepo,
+  search,
+  onSearchChange,
 }: WorkflowRunsProps) {
-  const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
   const filteredRuns = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const matches = runMatcher(search);
     return runs.filter((run) => {
       if (filter === "passed" && run.conclusion !== "success") return false;
       if (filter === "failed" && !FAILED_CONCLUSIONS.has(run.conclusion ?? ""))
         return false;
-      if (!query) return true;
-      return [
-        run.name,
-        run.repository.full_name,
-        run.head_branch,
-        run.head_commit?.message,
-        run.actor?.login,
-      ].some((text) => text?.toLowerCase().includes(query));
+      return matches(run);
     });
   }, [runs, search, filter]);
 
@@ -96,7 +91,7 @@ export function WorkflowRuns({
               type="search"
               aria-label="Search runs"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search runs"
               className="h-9 w-full rounded-md border border-input bg-transparent pl-8 pr-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring md:text-sm"
             />
@@ -105,7 +100,7 @@ export function WorkflowRuns({
       </div>
 
       {selectedRepo && (
-        <SelectedRepo repo={selectedRepo} onClear={onClearRepo} />
+        <RepoDetails repo={selectedRepo} />
       )}
 
       {filteredRuns.length > 0 ? (
@@ -135,39 +130,25 @@ export function WorkflowRuns({
   );
 }
 
-function SelectedRepo({
-  repo,
-  onClear,
-}: {
-  repo: GitHubRepository;
-  onClear: () => void;
-}) {
+function RepoDetails({ repo }: { repo: GitHubRepository }) {
   const { stats } = repo;
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-card px-3 py-2 text-sm">
-      <a
-        href={repo.html_url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline"
-      >
-        <span className="truncate">{repo.full_name}</span>
-        <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
-      </a>
-      {stats?.avgDuration != null && (
-        <span className="text-muted-foreground tabular-nums">
-          Average {formatDuration(stats.avgDuration)}, from{" "}
-          {formatDuration(stats.minDuration ?? 0)} to{" "}
-          {formatDuration(stats.maxDuration ?? 0)}
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      {stats?.minDuration != null && stats.maxDuration != null && (
+        <span className="tabular-nums">
+          Runs take from {formatDuration(stats.minDuration)} to{" "}
+          {formatDuration(stats.maxDuration)}
         </span>
       )}
-      <button
-        onClick={onClear}
-        className="ml-auto inline-flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
+      <a
+        href={`${repo.html_url}/actions`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
       >
-        <X className="h-3.5 w-3.5" />
-        Show all repos
-      </button>
+        Open Actions on GitHub
+        <ExternalLink className="h-3.5 w-3.5" />
+      </a>
     </div>
   );
 }
