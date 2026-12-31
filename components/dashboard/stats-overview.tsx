@@ -38,7 +38,7 @@ export function StatsOverview({
   ];
 
   return (
-    <section aria-labelledby="stats-title">
+    <section aria-labelledby="stats-title" className="panel">
       <div className="mb-3 flex h-7 items-center gap-3">
         <h2 id="stats-title" className="min-w-0 truncate text-lg font-semibold">
           {selectedRepo ? selectedRepo.full_name : "All repositories"}
