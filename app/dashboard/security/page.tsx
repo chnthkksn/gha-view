@@ -125,7 +125,7 @@ export default function SecurityPage() {
     <div className="max-w-[800px] mx-auto px-5 py-7 pb-20 md:pb-14">
       <button
         onClick={() => router.push("/dashboard")}
-        className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground text-xs mb-5 cursor-pointer transition-colors"
+        className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground text-[13px] mb-5 cursor-pointer transition-colors"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         back to dashboard
@@ -135,7 +135,7 @@ export default function SecurityPage() {
         <h1 className="text-[22px] font-bold tracking-tight mb-1">
           security
         </h1>
-        <p className="text-muted-foreground/70 text-xs">
+        <p className="text-muted-foreground text-[13px]">
           manage your account security, sessions, and authentication methods
         </p>
       </div>
@@ -143,20 +143,20 @@ export default function SecurityPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3.5">
         {/* Authentication */}
         <div className="bg-card border border-border rounded-lg p-4">
-          <div className="text-[13px] font-semibold mb-3">authentication</div>
-          <div className="flex items-center justify-between bg-[#0F1216] border border-white/[0.06] rounded-lg px-3 py-2.5">
+          <div className="text-sm font-semibold mb-3">authentication</div>
+          <div className="flex items-center justify-between bg-sidebar border border-foreground/[0.06] rounded-lg px-3 py-2.5">
             <div className="flex items-center gap-2.5">
-              <div className="w-[22px] h-[22px] rounded-[5px] bg-[#1B1F26] flex items-center justify-center shrink-0">
+              <div className="w-[22px] h-[22px] rounded-[5px] bg-secondary flex items-center justify-center shrink-0">
                 <Github className="h-3 w-3" />
               </div>
               <div>
-                <div className="text-[12.5px] font-semibold">GitHub</div>
-                <div className="text-[10.5px] text-muted-foreground/70">
+                <div className="text-sm font-semibold">GitHub</div>
+                <div className="text-[13px] text-muted-foreground">
                   connected
                 </div>
               </div>
             </div>
-            <span className="text-[10px] text-primary border border-primary/30 rounded px-1.5 py-0.5">
+            <span className="text-[13px] text-primary border border-primary/30 rounded px-1.5 py-0.5">
               verified
             </span>
           </div>
@@ -164,29 +164,29 @@ export default function SecurityPage() {
 
         {/* Passkeys */}
         <div className="bg-card border border-border rounded-lg p-4">
-          <div className="text-[13px] font-semibold mb-3">passkeys</div>
+          <div className="text-sm font-semibold mb-3">passkeys</div>
           <div className="flex flex-col gap-2 mb-2.5">
             {isLoadingPasskeys ? (
               <div className="flex justify-center py-3">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             ) : passkeys.length === 0 ? (
-              <div className="text-muted-foreground/70 text-[11.5px]">
+              <div className="text-muted-foreground text-[13px]">
                 no passkeys added
               </div>
             ) : (
               passkeys.map((pk) => (
                 <div
                   key={pk.id}
-                  className="flex items-center gap-2 bg-[#0F1216] border border-white/[0.06] rounded-lg px-3 py-2.5"
+                  className="flex items-center gap-2 bg-sidebar border border-foreground/[0.06] rounded-lg px-3 py-2.5"
                 >
                   <Key className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="text-xs flex-1 truncate">
+                  <span className="text-[13px] flex-1 truncate">
                     {pk.name || "WebAuthn Key"}
                   </span>
                   <ConfirmationDialog
                     trigger={
-                      <button className="text-destructive text-xs cursor-pointer shrink-0">
+                      <button className="text-destructive text-[13px] cursor-pointer shrink-0">
                         delete
                       </button>
                     }
@@ -203,7 +203,7 @@ export default function SecurityPage() {
           <Button
             onClick={() => setIsAddPasskeyOpen(true)}
             variant="outline"
-            className="w-full text-xs font-medium h-auto py-2 border-white/[0.14] gap-1.5"
+            className="w-full text-[13px] font-medium h-auto py-2 border-foreground/[0.14] gap-1.5"
           >
             <Plus className="h-3.5 w-3.5" />
             add new passkey
@@ -213,7 +213,7 @@ export default function SecurityPage() {
 
       {/* Active sessions */}
       <div className="bg-card border border-border rounded-lg p-4 mb-3.5">
-        <div className="text-[13px] font-semibold mb-3">active sessions</div>
+        <div className="text-sm font-semibold mb-3">active sessions</div>
         <div className="flex flex-col gap-2">
           {isLoadingSessions ? (
             <div className="flex justify-center py-3">
@@ -225,22 +225,22 @@ export default function SecurityPage() {
               return (
                 <div
                   key={s.id}
-                  className="bg-[#0F1216] border border-white/[0.06] rounded-lg p-3"
+                  className="bg-sidebar border border-foreground/[0.06] rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[12.5px] font-semibold flex items-center gap-1.5">
+                        <span className="text-sm font-semibold flex items-center gap-1.5">
                           {getDeviceIcon(s.userAgent || "")}
                           {getSessionTitle(s.userAgent || "")}
                         </span>
                         {isCurrent && (
-                          <span className="text-[9.5px] bg-primary/15 text-primary rounded px-1.5 py-px">
+                          <span className="text-[13px] bg-primary/15 text-primary rounded px-1.5 py-px">
                             current
                           </span>
                         )}
                       </div>
-                      <div className="text-muted-foreground/70 text-[11px] mt-0.5">
+                      <div className="text-muted-foreground text-[13px] mt-0.5">
                         {s.ipAddress || "Unknown IP"} &middot; expires{" "}
                         {new Date(s.expiresAt).toLocaleDateString()}
                       </div>
@@ -248,7 +248,7 @@ export default function SecurityPage() {
                     {!isCurrent && (
                       <ConfirmationDialog
                         trigger={
-                          <button className="text-destructive text-[11.5px] cursor-pointer whitespace-nowrap flex items-center gap-1 shrink-0">
+                          <button className="text-destructive text-[13px] cursor-pointer whitespace-nowrap flex items-center gap-1 shrink-0">
                             <LogOut className="h-3 w-3" />
                             revoke
                           </button>
@@ -270,19 +270,19 @@ export default function SecurityPage() {
 
       {/* Danger zone */}
       <div className="bg-card border border-destructive/25 rounded-lg p-4">
-        <div className="text-[13px] font-semibold text-destructive mb-3">
+        <div className="text-sm font-semibold text-destructive mb-3">
           danger zone
         </div>
         <div className="flex items-center justify-between gap-3 flex-wrap bg-destructive/[0.06] border border-destructive/20 rounded-lg px-3.5 py-3">
           <div>
-            <div className="text-[12.5px] font-semibold">delete account</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
+            <div className="text-sm font-semibold">delete account</div>
+            <div className="text-[13px] text-muted-foreground mt-0.5">
               permanently remove your account and all data
             </div>
           </div>
           <ConfirmationDialog
             trigger={
-              <Button className="bg-destructive text-white hover:bg-destructive/90 text-xs font-bold h-auto py-2 px-3.5">
+              <Button className="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-[13px] font-bold h-auto py-2 px-3.5">
                 <Trash2 className="h-3.5 w-3.5" />
                 delete account
               </Button>

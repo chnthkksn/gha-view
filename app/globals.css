@@ -1,11 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* The theme switch sets this class; the OS setting alone does not. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-jetbrains-mono);
-  --font-mono: var(--font-jetbrains-mono);
+  --font-sans: var(--font-geist);
+  --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -23,6 +26,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-accent-foreground: var(--accent-foreground);
@@ -48,38 +52,76 @@
 
 :root {
   --radius: 0.5rem;
-  --background: #0b0d10;
+  --background: #f6f7f9;
+  --foreground: #15191f;
+  --card: #ffffff;
+  --card-foreground: #15191f;
+  --popover: #ffffff;
+  --popover-foreground: #15191f;
+  --primary: #0f7a55;
+  --primary-foreground: #ffffff;
+  --secondary: #e7eaee;
+  --secondary-foreground: #15191f;
+  --muted: #e3e6eb;
+  --muted-foreground: #4b5563;
+  --accent: #e7eaee;
+  --accent-foreground: #15191f;
+  --destructive: #cf222e;
+  --destructive-foreground: #ffffff;
+  --warning: #9a6700;
+  --warning-foreground: #ffffff;
+  --border: rgba(15, 23, 32, 0.12);
+  --input: rgba(15, 23, 32, 0.2);
+  --ring: #0f7a55;
+  --chart-1: #0f7a55;
+  --chart-2: #2f5fd0;
+  --chart-3: #9a6700;
+  --chart-4: #cf222e;
+  --chart-5: #4b5563;
+  --sidebar: #f1f3f6;
+  --sidebar-foreground: #15191f;
+  --sidebar-primary: #0f7a55;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e7eaee;
+  --sidebar-accent-foreground: #15191f;
+  --sidebar-border: rgba(15, 23, 32, 0.12);
+  --sidebar-ring: #0f7a55;
+}
+
+.dark {
+  --background: #1a1d23;
   --foreground: #e6e8eb;
-  --card: #12151a;
+  --card: #23272f;
   --card-foreground: #e6e8eb;
-  --popover: #12151a;
+  --popover: #282d36;
   --popover-foreground: #e6e8eb;
   --primary: #2dbe8c;
-  --primary-foreground: #0b0d10;
-  --secondary: #1b1f26;
+  --primary-foreground: #101317;
+  --secondary: #303640;
   --secondary-foreground: #e6e8eb;
-  --muted: #0f1216;
-  --muted-foreground: #8891a0;
-  --accent: #1b1f26;
+  --muted: #303640;
+  --muted-foreground: #bac2ce;
+  --accent: #303640;
   --accent-foreground: #e6e8eb;
-  --destructive: #e5484d;
+  --destructive: #f2666a;
+  --destructive-foreground: #1a1d23;
   --warning: #f5a524;
   --warning-foreground: #0b0d10;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.12);
+  --border: rgba(255, 255, 255, 0.11);
+  --input: rgba(255, 255, 255, 0.18);
   --ring: #2dbe8c;
   --chart-1: #2dbe8c;
   --chart-2: #4c7cf3;
   --chart-3: #f5a524;
-  --chart-4: #e5484d;
-  --chart-5: #8891a0;
-  --sidebar: #0f1216;
+  --chart-4: #f2666a;
+  --chart-5: #bac2ce;
+  --sidebar: #1e2228;
   --sidebar-foreground: #e6e8eb;
   --sidebar-primary: #2dbe8c;
   --sidebar-primary-foreground: #0b0d10;
-  --sidebar-accent: #1b1f26;
+  --sidebar-accent: #303640;
   --sidebar-accent-foreground: #e6e8eb;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.11);
   --sidebar-ring: #2dbe8c;
 }
 
@@ -87,19 +129,42 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    scrollbar-color: color-mix(in srgb, var(--foreground) 20%, transparent)
+      transparent;
+  }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
   }
 }
 
-/*
- * Radix ScrollArea's Viewport wraps its children in a div with an inline
- * style of `display: table`, sized to the widest child's max-content width.
- * That defeats flex-1/truncate shrinking inside the viewport and causes
- * horizontal overflow clipped by ancestor overflow-hidden. Force it back to
- * a normal block so content respects the viewport's actual width.
- */
-[data-radix-scroll-area-viewport] > div {
-  display: block !important;
+/* Progress with no known end: a segment sliding along the track. */
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+
+@utility animate-progress-slide {
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* Still readable as "busy" without the movement */
+  .animate-progress-slide {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
 }

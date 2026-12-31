@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getGitHubClientForRequest } from "@/lib/server/github-session";
-import { mapWithConcurrency } from "@/lib/github";
+import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import type { RepoRunsResult } from "@/types/github";
 
 const MAX_REPOS = 1000;

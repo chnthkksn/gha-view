@@ -36,7 +36,7 @@ export function PasskeyLoginButton() {
   return (
     <Button
       variant="outline"
-      className="w-full gap-2 border-white/[0.14] hover:bg-white/[0.06] text-foreground font-semibold text-[13px] h-auto py-3"
+      className="w-full gap-2 border-foreground/[0.14] hover:bg-foreground/[0.06] text-foreground font-semibold text-sm h-auto py-3"
       onClick={handleSignIn}
       disabled={isLoading}
     >

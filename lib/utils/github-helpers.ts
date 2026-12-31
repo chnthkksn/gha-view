@@ -39,6 +39,19 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
+ * Very short relative time for dense lists (e.g., "3h")
+ */
+export function formatAgo(timestamp: string, now: number): string {
+  const seconds = Math.max(0, (now - new Date(timestamp).getTime()) / 1000);
+  if (seconds < 60) return "now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 86400 * 60) return `${Math.floor(seconds / 86400)}d`;
+  if (seconds < 86400 * 365) return `${Math.floor(seconds / (86400 * 30))}mo`;
+  return `${Math.floor(seconds / (86400 * 365))}y`;
+}
+
+/**
  * Get status color for workflow runs
  */
 export function getStatusColor(
@@ -111,7 +124,7 @@ export function getStatusText(
 const MAX_RUN_DURATION = 24 * 60 * 60;
 
 /** Conclusions that count as a failed run. */
-const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure"]);
+export const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure"]);
 /** Conclusions that say nothing about pass/fail, so are left out of rates. */
 const UNRATED_CONCLUSIONS = new Set(["skipped", "neutral", "stale"]);
 
@@ -135,6 +148,36 @@ export function getRunDuration(
   if (!Number.isFinite(seconds) || seconds < 0) return null;
   if (run.status === "completed" && seconds > MAX_RUN_DURATION) return null;
   return seconds;
+}
+
+/** Identifies a workflow within its repo. */
+export function workflowKey(run: GitHubWorkflowRun): string {
+  return `${run.repository.full_name}:${run.workflow_id}`;
+}
+
+/**
+ * Typical duration of each workflow: the median of its recent successful
+ * runs. Failed and cancelled runs stop early, so they would skew it low.
+ */
+export function typicalDurations(
+  runs: GitHubWorkflowRun[]
+): Map<string, number> {
+  const byWorkflow = new Map<string, number[]>();
+  for (const run of runs) {
+    if (run.status !== "completed" || run.conclusion !== "success") continue;
+    const duration = getRunDuration(run);
+    if (!duration) continue;
+    const key = workflowKey(run);
+    const list = byWorkflow.get(key);
+    if (list) list.push(duration);
+    else byWorkflow.set(key, [duration]);
+  }
+  const result = new Map<string, number>();
+  for (const [key, durations] of byWorkflow) {
+    durations.sort((a, b) => a - b);
+    result.set(key, durations[Math.floor(durations.length / 2)]);
+  }
+  return result;
 }
 
 export interface RunSummary {

@@ -38,23 +38,23 @@ export function CompactRateLimit() {
       <HoverCardTrigger asChild>
         <div
           className={cn(
-            "flex items-center gap-1.5 text-xs cursor-help",
-            tone === "primary" && "text-primary",
+            "flex items-center gap-1.5 text-[13px] cursor-help",
+            tone === "primary" && "text-muted-foreground",
             tone === "warning" && "text-warning",
             tone === "destructive" && "text-destructive"
           )}
         >
           <Icon className="h-3.5 w-3.5" />
-          <span>api {percentageUsed.toFixed(0)}%</span>
+          <span className="tabular-nums">API {percentageUsed.toFixed(0)}%</span>
         </div>
       </HoverCardTrigger>
       <HoverCardContent className="w-80" align="end">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-semibold">API Rate Limit</h4>
+            <h4 className="text-[15px] font-semibold">API Rate Limit</h4>
             <span
               className={cn(
-                "text-xs font-mono px-2 py-0.5 rounded-full",
+                "text-[13px] font-mono px-2 py-0.5 rounded-full",
                 isExhausted
                   ? "bg-destructive/15 text-destructive"
                   : "bg-muted"
@@ -65,7 +65,7 @@ export function CompactRateLimit() {
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex items-center justify-between text-[13px] text-muted-foreground">
               <span>Usage</span>
               <span>{percentageUsed.toFixed(1)}%</span>
             </div>
@@ -82,7 +82,7 @@ export function CompactRateLimit() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs border-t pt-3">
+          <div className="flex items-center justify-between text-[13px] border-t pt-3">
             <span className="text-muted-foreground">Resets in</span>
             <div className="flex items-center gap-1 font-medium">
               <Clock className="h-3 w-3" />

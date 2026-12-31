@@ -3,7 +3,6 @@
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -18,26 +17,33 @@ export function AutoRefreshToggle({
   onToggle,
 }: AutoRefreshToggleProps) {
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            onClick={() => onToggle(!isEnabled)}
-            className="flex items-center gap-1.5 rounded-md border border-white/10 px-2.5 py-1.5 text-muted-foreground text-xs cursor-pointer hover:bg-white/[0.04] transition-colors"
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          role="switch"
+          aria-checked={isEnabled}
+          onClick={() => onToggle(!isEnabled)}
+          className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          Auto-refresh
+          <span
+            className={cn(
+              "flex h-4 w-7 items-center rounded-full p-0.5 transition-colors",
+              isEnabled ? "bg-primary" : "bg-foreground/20"
+            )}
           >
             <span
               className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                isEnabled ? "bg-primary" : "bg-muted-foreground"
+                "h-3 w-3 rounded-full bg-background transition-transform",
+                isEnabled && "translate-x-3"
               )}
             />
-            auto-refresh {isEnabled ? "on" : "off"}
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>Auto-refresh runs (every 15s while runs are active, 60s when idle)</p>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        Every 15s while something is running, every 60s otherwise
+      </TooltipContent>
+    </Tooltip>
   );
 }

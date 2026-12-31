@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Activity, Menu } from "lucide-react";
+import { Activity, FolderGit2, Menu } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { useState } from "react";
 import {
@@ -15,7 +15,18 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { User, Shield, LogOut, RefreshCw, Github } from "lucide-react";
 import { AutoRefreshToggle } from "@/components/dashboard/auto-refresh-toggle";
 import { CompactRateLimit } from "@/components/dashboard/compact-rate-limit";
-import { useDashboard } from "@/contexts/dashboard-context";
+import {
+  useDashboard,
+  useMobileView,
+  type MobileView,
+} from "@/contexts/dashboard-context";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { cn } from "@/lib/utils";
+
+const NAV_VIEWS = [
+  { view: "runs", label: "Runs", Icon: Activity },
+  { view: "repos", label: "Repos", Icon: FolderGit2 },
+] as const;
 
 export function MobileNav() {
   const router = useRouter();
@@ -27,22 +38,13 @@ export function MobileNav() {
   const { onRefresh, isRefreshing, isAutoRefreshEnabled, onAutoRefreshToggle } =
     useDashboard();
 
-  const handleHome = () => {
-    if (pathname !== "/dashboard") {
-      router.push("/dashboard");
-    }
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  const [mobileView, setMobileView] = useMobileView();
+  const onDashboard = pathname === "/dashboard";
 
-  const handleWorkflows = () => {
-    if (pathname !== "/dashboard") {
-      router.push("/dashboard?scrollTo=workflows");
-    } else {
-      const workflowElement = document.getElementById("workflow-runs-mobile");
-      if (workflowElement) {
-        workflowElement.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
+  const showView = (view: MobileView) => {
+    setMobileView(view);
+    if (!onDashboard) router.push("/dashboard");
+    window.scrollTo({ top: 0 });
   };
 
   const handleSignOut = async () => {
@@ -53,30 +55,31 @@ export function MobileNav() {
   return (
     <>
       {/* Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t">
-        <div className="flex items-center justify-around h-16 px-4">
-          <button
-            onClick={handleHome}
-            className="flex flex-col items-center justify-center gap-1 p-2 rounded-lg hover:bg-accent transition-colors"
-          >
-            <Home className="h-5 w-5" />
-            <span className="text-xs">Home</span>
-          </button>
-
-          <button
-            onClick={handleWorkflows}
-            className="flex flex-col items-center justify-center gap-1 p-2 rounded-lg hover:bg-accent transition-colors"
-          >
-            <Activity className="h-5 w-5" />
-            <span className="text-xs">Workflow</span>
-          </button>
-
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-3 h-14">
+          {NAV_VIEWS.map(({ view, label, Icon }) => {
+            const isActive = onDashboard && mobileView === view;
+            return (
+              <button
+                key={view}
+                onClick={() => showView(view)}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 text-[13px]",
+                  isActive ? "text-foreground" : "text-muted-foreground"
+                )}
+              >
+                <Icon className="h-5 w-5" />
+                {label}
+              </button>
+            );
+          })}
           <button
             onClick={() => setIsDrawerOpen(true)}
-            className="flex flex-col items-center justify-center gap-1 p-2 rounded-lg hover:bg-accent transition-colors"
+            className="flex flex-col items-center justify-center gap-1 text-[13px] text-muted-foreground"
           >
             <Menu className="h-5 w-5" />
-            <span className="text-xs">Menu</span>
+            Menu
           </button>
         </div>
       </nav>
@@ -101,7 +104,7 @@ export function MobileNav() {
                   <div className="font-medium truncate">
                     {session.user.name}
                   </div>
-                  <div className="text-xs text-muted-foreground truncate">
+                  <div className="text-[13px] text-muted-foreground truncate">
                     {session.user.email}
                   </div>
                 </div>
@@ -154,7 +157,7 @@ export function MobileNav() {
             <div className="space-y-3 pt-4 border-t">
               {onRefresh && (
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Refresh Data</span>
+                  <span className="text-[15px] font-medium">Refresh Data</span>
                   <Button
                     size="sm"
                     variant="outline"
@@ -172,6 +175,11 @@ export function MobileNav() {
                   </Button>
                 </div>
               )}
+
+              <div className="flex items-center justify-between">
+                <span className="text-[15px] font-medium">Light or dark mode</span>
+                <ThemeToggle className="border border-input" />
+              </div>
 
               {onAutoRefreshToggle && (
                 <AutoRefreshToggle
