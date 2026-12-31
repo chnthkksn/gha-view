@@ -2,80 +2,45 @@
 
 import type { WorkflowStats } from "@/types/github";
 import { formatDuration } from "@/lib/utils/github-helpers";
-import { cn } from "@/lib/utils";
 
 interface StatsOverviewProps {
   stats: WorkflowStats;
   isLoading?: boolean;
 }
 
-interface StatCellProps {
-  label: string;
-  value: React.ReactNode;
-  valueClassName?: string;
-  last?: boolean;
-}
-
-function StatCell({ label, value, valueClassName, last }: StatCellProps) {
-  return (
-    <div
-      className={cn(
-        "flex-1 min-w-[110px] px-4 py-3.5",
-        !last && "border-r border-border"
-      )}
-    >
-      <div className="text-[10px] tracking-wider text-muted-foreground/70 uppercase mb-1.5">
-        {label}
-      </div>
-      <div className={cn("text-xl font-bold", valueClassName)}>{value}</div>
-    </div>
-  );
-}
-
 export function StatsOverview({ stats, isLoading }: StatsOverviewProps) {
-  if (isLoading) {
-    return (
-      <div className="flex flex-wrap bg-card border border-border rounded-lg">
-        {[...Array(5)].map((_, i) => (
-          <div
-            key={i}
-            className={cn(
-              "flex-1 min-w-[110px] px-4 py-3.5 animate-pulse",
-              i < 4 && "border-r border-border"
-            )}
-          >
-            <div className="h-2.5 w-16 bg-muted rounded mb-2.5" />
-            <div className="h-6 w-10 bg-muted rounded" />
-          </div>
-        ))}
-      </div>
-    );
-  }
+  const figures = [
+    { label: "Passed, last 24h", value: percent(stats.successRate) },
+    { label: "Failed, last 24h", value: percent(stats.failureRate) },
+    { label: "Runs, last 24h", value: stats.activeRunsLast24h },
+    {
+      label: "Average run",
+      value:
+        stats.avgDuration === null ? "—" : formatDuration(stats.avgDuration),
+    },
+    { label: "Repositories", value: stats.totalRepos },
+  ];
 
   return (
-    <div className="flex flex-wrap bg-card border border-border rounded-lg">
-      <StatCell label="repos" value={stats.totalRepos} />
-      <StatCell
-        label="running now"
-        value={stats.runningWorkflows}
-        valueClassName="text-warning"
-      />
-      <StatCell
-        label="success rate (24h)"
-        value={stats.successRate === null ? "—" : `${stats.successRate}%`}
-        valueClassName="text-primary"
-      />
-      <StatCell
-        label="avg duration"
-        value={
-          stats.avgDuration === null ? "—" : formatDuration(stats.avgDuration)
-        }
-      />
-      <StatCell
-        label="runs (24h)"
-        value={stats.activeRunsLast24h}
-        last
-      />
-    </div>
+    <dl className="grid grid-cols-3 gap-x-4 gap-y-5 md:grid-cols-5">
+      {figures.map(({ label, value }) => (
+        <div key={label} className="flex flex-col-reverse justify-end gap-0.5">
+          <dt className="text-[13px] text-muted-foreground md:text-sm">
+            {label}
+          </dt>
+          <dd className="flex h-8 items-center text-xl font-semibold tracking-tight md:text-2xl">
+            {isLoading ? (
+              <span className="h-5 w-14 animate-pulse rounded bg-muted" />
+            ) : (
+              value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
+}
+
+function percent(rate: number | null): string {
+  return rate === null ? "—" : `${rate}%`;
 }

@@ -5,6 +5,7 @@ import { PasskeyLoginButton } from "@/components/auth/passkey-login-button";
 import { GitHubLoginButton } from "@/components/auth/github-login-button";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
 const PREVIEW_ROWS = [
@@ -69,7 +70,7 @@ export default function Home() {
   if (isPending) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="animate-pulse text-sm text-muted-foreground">
+        <div className="animate-pulse text-[15px] text-muted-foreground">
           loading...
         </div>
       </div>
@@ -77,7 +78,8 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center py-16 px-5">
+    <div className="relative min-h-screen bg-background flex flex-col items-center justify-center py-16 px-5">
+      <ThemeToggle className="absolute right-4 top-4" />
       <div className="w-14 h-14 rounded-xl bg-primary flex items-center justify-center mb-6">
         <span className="text-primary-foreground font-extrabold text-xl">
           gh
@@ -87,18 +89,18 @@ export default function Home() {
       <h1 className="text-4xl md:text-[44px] font-extrabold tracking-tight mb-3">
         gha-view
       </h1>
-      <p className="text-muted-foreground text-[15px] max-w-[480px] text-center leading-relaxed mb-10">
+      <p className="text-muted-foreground text-base max-w-[480px] text-center leading-relaxed mb-10">
         Checking Actions status across a dozen repos, one tab at a time,
         wastes your morning. One auto-refreshing view of every workflow,
         everywhere.
       </p>
 
       <div className="w-full max-w-xl bg-card border border-border rounded-xl overflow-hidden mb-10 shadow-2xl">
-        <div className="px-3.5 py-2.5 border-b border-border flex items-center gap-2 bg-[#0F1216]">
+        <div className="px-3.5 py-2.5 border-b border-border flex items-center gap-2 bg-sidebar">
           <span className="w-[9px] h-[9px] rounded-full bg-destructive" />
           <span className="w-[9px] h-[9px] rounded-full bg-warning" />
           <span className="w-[9px] h-[9px] rounded-full bg-primary" />
-          <span className="ml-2 text-muted-foreground/70 text-[11px]">
+          <span className="ml-2 text-muted-foreground text-[13px]">
             workflow runs
           </span>
         </div>
@@ -106,7 +108,7 @@ export default function Home() {
           {PREVIEW_ROWS.map((row, i) => (
             <div
               key={i}
-              className="flex items-center gap-2.5 px-4 py-2 text-xs border-b border-white/[0.04] last:border-b-0"
+              className="flex items-center gap-2.5 px-4 py-2 text-[13px] border-b border-foreground/[0.04] last:border-b-0"
             >
               <span
                 className={cn(
@@ -118,8 +120,8 @@ export default function Home() {
               <span className="font-medium flex-1 text-left">
                 {row.workflow}
               </span>
-              <span className="text-muted-foreground/70">{row.repo}</span>
-              <span className="text-muted-foreground/70 w-[60px] text-right">
+              <span className="text-muted-foreground">{row.repo}</span>
+              <span className="text-muted-foreground w-[60px] text-right">
                 {row.time}
               </span>
             </div>
@@ -129,7 +131,7 @@ export default function Home() {
 
       <div className="flex flex-col gap-3 w-full max-w-[320px] mb-14">
         <GitHubLoginButton />
-        <div className="flex items-center gap-2.5 text-muted-foreground/70 text-[11px]">
+        <div className="flex items-center gap-2.5 text-muted-foreground text-[13px]">
           <span className="flex-1 h-px bg-border" />
           or
           <span className="flex-1 h-px bg-border" />
@@ -143,10 +145,10 @@ export default function Home() {
             key={feature.title}
             className="bg-card border border-border rounded-lg p-5"
           >
-            <div className="font-bold text-[13px] mb-1.5">
+            <div className="font-bold text-sm mb-1.5">
               {feature.title}
             </div>
-            <div className="text-muted-foreground/70 text-xs leading-relaxed">
+            <div className="text-muted-foreground text-[13px] leading-relaxed">
               {feature.description}
             </div>
           </div>
@@ -157,7 +159,7 @@ export default function Home() {
         href="https://github.com/chnthkksn/gha-view"
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-14 text-muted-foreground/70 hover:text-foreground text-xs flex items-center gap-1.5 transition-colors"
+        className="mt-14 text-muted-foreground hover:text-foreground text-[13px] flex items-center gap-1.5 transition-colors"
       >
         ★ Star on GitHub
       </a>

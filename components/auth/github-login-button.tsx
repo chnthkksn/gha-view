@@ -25,7 +25,7 @@ export function GitHubLoginButton() {
     <Button
       onClick={handleSignIn}
       disabled={isLoading}
-      className="w-full gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-[13px] h-auto py-3"
+      className="w-full gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm h-auto py-3"
     >
       <Github className="h-4 w-4" />
       {isLoading ? "Connecting..." : "Continue with GitHub"}

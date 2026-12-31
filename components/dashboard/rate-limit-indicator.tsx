@@ -81,13 +81,13 @@ export function RateLimitIndicator() {
         <div>
           <h3
             className={cn(
-              "text-base font-bold",
+              "text-lg font-bold",
               tone === "destructive" ? "text-destructive" : "text-warning"
             )}
           >
             {isExhausted ? "API Rate Limit Exhausted" : "Low API Rate Limit"}
           </h3>
-          <p className="text-muted-foreground mt-1 text-sm leading-relaxed max-w-xl">
+          <p className="text-muted-foreground mt-1 text-[15px] leading-relaxed max-w-xl">
             {isExhausted
               ? "GitHub API requests are currently paused. The dashboard is serving cached data until your limit resets."
               : "You are approaching the GitHub API rate limit. Aggressive caching has been enabled to preserve your remaining requests."}
@@ -98,14 +98,14 @@ export function RateLimitIndicator() {
       {/* Right Stats Panel */}
       <div
         className={cn(
-          "p-4 md:p-5 md:w-72 md:border-l border-t md:border-t-0 flex flex-col justify-center gap-4 bg-[#0F1216]",
+          "p-4 md:p-5 md:w-72 md:border-l border-t md:border-t-0 flex flex-col justify-center gap-4 bg-sidebar",
           tone === "destructive" ? "border-destructive/20" : "border-warning/20"
         )}
       >
         {/* Key Metrics Row */}
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+            <p className="text-[13px] font-medium text-muted-foreground uppercase tracking-wider">
               Used
             </p>
             <p
@@ -118,7 +118,7 @@ export function RateLimitIndicator() {
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+            <p className="text-[13px] font-medium text-muted-foreground uppercase tracking-wider">
               Remaining
             </p>
             <p className="text-2xl font-bold text-foreground">
@@ -128,7 +128,7 @@ export function RateLimitIndicator() {
         </div>
 
         {/* Progress Bar */}
-        <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+        <div className="h-1.5 w-full bg-foreground/[0.06] rounded-full overflow-hidden">
           <div
             className={cn(
               "h-full transition-all duration-700 rounded-full",
@@ -141,7 +141,7 @@ export function RateLimitIndicator() {
         {/* Reset Timer */}
         <div
           className={cn(
-            "flex items-center justify-center gap-2 p-2 rounded-md text-sm font-medium border",
+            "flex items-center justify-center gap-2 p-2 rounded-md text-[15px] font-medium border",
             tone === "destructive"
               ? "bg-destructive/10 text-destructive border-destructive/20"
               : "bg-warning/10 text-warning border-warning/20"
@@ -156,7 +156,7 @@ export function RateLimitIndicator() {
                 second: "2-digit",
               })}
             </span>
-            <span className="text-[10px] opacity-80 uppercase tracking-wide">
+            <span className="text-[13px] opacity-80 uppercase tracking-wide">
               Resets in <CountdownTimer targetDate={resetDate} />
             </span>
           </div>

@@ -1,4 +1,5 @@
 import { Octokit, RequestError } from "octokit";
+import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import type { GitHubRepository, GitHubWorkflowRun } from "@/types/github";
 
 export class GitHubClient {
@@ -334,21 +335,4 @@ export function trimRun(run: ApiWorkflowRun): GitHubWorkflowRun {
       ? { login: run.actor.login, avatar_url: run.actor.avatar_url }
       : null,
   };
-}
-
-export async function mapWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]);
-    }
-  });
-  await Promise.all(workers);
-  return results;
 }

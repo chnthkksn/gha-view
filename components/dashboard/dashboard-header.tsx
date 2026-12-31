@@ -5,8 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CompactRateLimit } from "@/components/dashboard/compact-rate-limit";
-import { formatTime } from "@/lib/utils/github-helpers";
-import { Github, LogOut, RefreshCw, User, Shield, Clock } from "lucide-react";
+import { Github, LogOut, RefreshCw, User, Shield } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,17 +15,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AutoRefreshToggle } from "@/components/dashboard/auto-refresh-toggle";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useDashboard } from "@/contexts/dashboard-context";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "dashboard" },
-  { href: "/dashboard/profile", label: "profile" },
-  { href: "/dashboard/security", label: "security" },
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/dashboard/profile", label: "Profile" },
+  { href: "/dashboard/security", label: "Security" },
 ];
 
 export function DashboardHeader() {
-  const { data: session } = useSession();
+  const { data: session, isPending } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const {
@@ -34,7 +34,6 @@ export function DashboardHeader() {
     isRefreshing,
     isAutoRefreshEnabled,
     onAutoRefreshToggle,
-    lastUpdated,
   } = useDashboard();
 
   const isDashboardHome = pathname === "/dashboard";
@@ -44,18 +43,18 @@ export function DashboardHeader() {
     router.push("/");
   };
 
-  if (!session?.user) return null;
+  if (!session?.user && !isPending) return null;
 
   return (
-    <header className="hidden md:block sticky top-0 z-50 w-full bg-[#0F1216] border-b border-border">
-      <div className="px-5 flex h-14 items-center gap-6 max-w-[1600px] mx-auto">
+    <header className="hidden md:block sticky top-0 z-50 w-full bg-background/90 backdrop-blur border-b border-border">
+      <div className="px-6 flex h-14 items-center gap-6 max-w-[1400px] mx-auto">
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <div className="w-[26px] h-[26px] rounded-md bg-primary flex items-center justify-center shrink-0">
-            <span className="text-primary-foreground font-extrabold text-[13px]">
+            <span className="text-primary-foreground font-extrabold text-sm">
               gh
             </span>
           </div>
-          <span className="font-bold text-[15px] tracking-tight">
+          <span className="font-bold text-base tracking-tight">
             gha-view
           </span>
         </div>
@@ -68,9 +67,9 @@ export function DashboardHeader() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "px-2.5 py-1.5 rounded-md text-xs transition-colors",
+                  "px-2.5 py-1.5 rounded-md text-sm transition-colors",
                   isActive
-                    ? "bg-white/[0.06] text-foreground"
+                    ? "bg-foreground/[0.06] text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -83,26 +82,19 @@ export function DashboardHeader() {
         <div className="flex items-center gap-4 ml-auto">
           {isDashboardHome && (
             <>
-              {!!lastUpdated && lastUpdated > 0 && (
-                <div className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Clock className="h-3 w-3" />
-                  <span>Updated {formatTime(lastUpdated)}</span>
-                </div>
-              )}
               {onAutoRefreshToggle && (
                 <AutoRefreshToggle
                   isEnabled={!!isAutoRefreshEnabled}
                   onToggle={onAutoRefreshToggle}
                 />
               )}
-              <div className="h-5 w-px bg-border" />
               <CompactRateLimit />
               {onRefresh && (
                 <button
                   onClick={onRefresh}
                   disabled={isRefreshing}
                   title="Refresh"
-                  className="flex items-center justify-center h-[30px] w-[30px] rounded-md border border-white/10 text-foreground cursor-pointer disabled:opacity-50 hover:bg-white/[0.04] transition-colors"
+                  className="flex items-center justify-center h-[30px] w-[30px] rounded-md border border-foreground/10 text-foreground cursor-pointer disabled:opacity-50 hover:bg-foreground/[0.04] transition-colors"
                 >
                   <RefreshCw
                     className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
@@ -114,22 +106,25 @@ export function DashboardHeader() {
                 href="https://github.com/chnthkksn/gha-view"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden xl:flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-xs"
+                className="hidden xl:flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-[13px]"
               >
-                ★ star
+                ★ Star
               </a>
-              <div className="h-5 w-px bg-border" />
             </>
           )}
+          <ThemeToggle className="-mx-2" />
+          {session?.user ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="relative h-7 w-7 rounded-full cursor-pointer">
-                <Avatar className="h-7 w-7 border border-white/10">
+              <button
+                aria-label="Account menu"
+                className="relative h-7 w-7 rounded-full cursor-pointer">
+                <Avatar className="h-7 w-7 border border-foreground/10">
                   <AvatarImage
                     src={session.user.image || undefined}
                     alt={session.user.name || ""}
                   />
-                  <AvatarFallback className="bg-[#1B1F26] text-muted-foreground text-[11px] font-semibold">
+                  <AvatarFallback className="bg-secondary text-muted-foreground text-[13px] font-semibold">
                     {session.user.name?.[0]?.toUpperCase() || "U"}
                   </AvatarFallback>
                 </Avatar>
@@ -138,10 +133,10 @@ export function DashboardHeader() {
             <DropdownMenuContent className="w-56" align="end" forceMount>
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium leading-none">
+                  <p className="text-[15px] font-medium leading-none">
                     {session.user.name}
                   </p>
-                  <p className="text-xs leading-none text-muted-foreground">
+                  <p className="text-[13px] leading-none text-muted-foreground">
                     {session.user.email}
                   </p>
                 </div>
@@ -186,6 +181,9 @@ export function DashboardHeader() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          ) : (
+            <div className="h-7 w-7 rounded-full bg-muted" />
+          )}
         </div>
       </div>
     </header>
