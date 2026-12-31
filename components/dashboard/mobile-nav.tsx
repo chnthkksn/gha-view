@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, FolderGit2, Menu } from "lucide-react";
+import { Activity, FolderGit2, Menu, Search } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { useState } from "react";
 import {
@@ -10,6 +10,8 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
+import { useQueryClient } from "@tanstack/react-query";
+import { clearDashboardData } from "@/hooks/use-dashboard-cache";
 import { useSession, signOut } from "@/lib/auth-client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { User, Shield, LogOut, RefreshCw, Github } from "lucide-react";
@@ -17,9 +19,10 @@ import { AutoRefreshToggle } from "@/components/dashboard/auto-refresh-toggle";
 import { CompactRateLimit } from "@/components/dashboard/compact-rate-limit";
 import {
   useDashboard,
-  useMobileView,
+  useDashboardView,
   type MobileView,
 } from "@/contexts/dashboard-context";
+import { openCommandMenu } from "@/components/dashboard/command-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +33,7 @@ const NAV_VIEWS = [
 
 export function MobileNav() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname();
   const { data: session } = useSession();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -38,7 +42,7 @@ export function MobileNav() {
   const { onRefresh, isRefreshing, isAutoRefreshEnabled, onAutoRefreshToggle } =
     useDashboard();
 
-  const [mobileView, setMobileView] = useMobileView();
+  const { mobileView, setMobileView } = useDashboardView();
   const onDashboard = pathname === "/dashboard";
 
   const showView = (view: MobileView) => {
@@ -49,6 +53,7 @@ export function MobileNav() {
 
   const handleSignOut = async () => {
     await signOut();
+    await clearDashboardData(queryClient);
     router.push("/");
   };
 
@@ -56,7 +61,7 @@ export function MobileNav() {
     <>
       {/* Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-3 h-14">
+        <div className="grid grid-cols-4 h-14">
           {NAV_VIEWS.map(({ view, label, Icon }) => {
             const isActive = onDashboard && mobileView === view;
             return (
@@ -74,6 +79,13 @@ export function MobileNav() {
               </button>
             );
           })}
+          <button
+            onClick={openCommandMenu}
+            className="flex flex-col items-center justify-center gap-1 text-[13px] text-muted-foreground"
+          >
+            <Search className="h-5 w-5" />
+            Search
+          </button>
           <button
             onClick={() => setIsDrawerOpen(true)}
             className="flex flex-col items-center justify-center gap-1 text-[13px] text-muted-foreground"

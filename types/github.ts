@@ -9,6 +9,7 @@ export interface GitHubRepository {
   html_url: string;
   updated_at: string;
   pushed_at: string;
+  default_branch?: string;
   language: string | null;
   stargazers_count: number;
   has_actions?: boolean;
@@ -65,13 +66,12 @@ export type RepoRunsResult =
   | { status: "error" };
 
 export interface WorkflowStats {
-  totalRepos: number;
-  runningWorkflows: number;
-  /** Over runs created in the last 24h; null when none have finished */
+  /** Of the last 24h's passed or failed runs; null when there are none */
   successRate: number | null;
-  failureRate: number | null;
-  totalRuns: number;
-  /** In seconds; null when no run has a usable duration */
+  failedLast24h: number;
+  runsLast24h: number;
+  /** True when a repo had more runs in 24h than we load, so counts are low */
+  isPartial: boolean;
+  /** In seconds, over all loaded runs; null when none is usable */
   avgDuration: number | null;
-  activeRunsLast24h: number;
 }

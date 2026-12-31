@@ -23,7 +23,7 @@ export function AutoRefreshToggle({
           role="switch"
           aria-checked={isEnabled}
           onClick={() => onToggle(!isEnabled)}
-          className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           Auto-refresh
           <span

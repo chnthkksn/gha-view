@@ -25,7 +25,7 @@ export function useRepositories(options: UseRepositoriesOptions = {}) {
   const { enabled = true, refetchInterval = false } = options;
 
   return useQuery<GitHubRepository[]>({
-    queryKey: ["repositories"],
+    queryKey: REPOS_QUERY_KEY,
     queryFn: async () => {
       const response = await fetch("/api/repos");
       if (!response.ok) {
@@ -61,7 +61,11 @@ export interface RunsProgress {
 async function fetchRunsBatch(
   repoNames: string[],
   previous: RunsByRepo
-): Promise<Record<string, RepoRunsResult>> {
+): Promise<{
+  results: Record<string, RepoRunsResult>;
+  /** Set when GitHub asked us to slow down: seconds to wait */
+  retryAfter?: number;
+}> {
   const response = await fetch("/api/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -75,7 +79,13 @@ async function fetchRunsBatch(
   if (!response.ok) {
     throw new Error("Failed to fetch workflow runs");
   }
-  return (await response.json()).results;
+  return response.json();
+}
+
+export const REPOS_QUERY_KEY = ["repositories"];
+
+export function runsQueryKey(repoNames: string[]): string[] {
+  return ["recent-runs", [...repoNames].sort().join(",")];
 }
 
 interface UseRecentRunsOptions {
@@ -105,8 +115,10 @@ export function useRecentRuns(
 ) {
   const { enabled = true, autoRefresh = false } = options;
   const queryClient = useQueryClient();
-  const queryKey = ["recent-runs", [...repoNames].sort().join(",")];
+  const queryKey = runsQueryKey(repoNames);
   const [progress, setProgress] = useState<RunsProgress>({ done: 0, total: 0 });
+  /** Timestamp until which GitHub asked us not to poll; 0 when it hasn't */
+  const [pausedUntil, setPausedUntil] = useState(0);
   const latestFetch = useRef(0);
 
   const query = useQuery<RunsByRepo>({
@@ -137,6 +149,7 @@ export function useRecentRuns(
 
       let done = 0;
       let failed = 0;
+      let retryAfter = 0;
       const report = () => {
         // A newer fetch (e.g. the repo list changed) owns the progress now
         if (latestFetch.current === fetchId) {
@@ -146,8 +159,11 @@ export function useRecentRuns(
       report();
 
       await mapWithConcurrency(batches, PARALLEL_BATCHES, async (batch) => {
+        if (retryAfter > 0) return;
         try {
-          const results = await fetchRunsBatch(batch, previous);
+          const response = await fetchRunsBatch(batch, previous);
+          const { results } = response;
+          retryAfter = Math.max(retryAfter, response.retryAfter ?? 0);
           for (const name of batch) {
             const result = results[name];
             // Otherwise not modified, or a transient error: keep what we have
@@ -164,17 +180,19 @@ export function useRecentRuns(
         done += batch.length;
         report();
       });
+      setPausedUntil(retryAfter > 0 ? Date.now() + retryAfter * 1000 : 0);
       return next;
     },
     enabled: enabled && repoNames.length > 0,
     staleTime: 10 * 1000,
     refetchInterval: (query) => {
       if (!autoRefresh) return false;
-      return hasActiveRuns(query.state.data)
+      const interval = hasActiveRuns(query.state.data)
         ? ACTIVE_RUNS_INTERVAL
         : IDLE_RUNS_INTERVAL;
+      return Math.max(interval, pausedUntil - Date.now());
     },
   });
 
-  return { ...query, progress };
+  return { ...query, progress, pausedUntil };
 }
